@@ -92,7 +92,7 @@ class BankStatementServiceTest {
     }
 
     @Test
-    void importStmtMapsStatementSkipsDuplicateAndCreatesAccount(@TempDir Path tempDirectory)
+    void importStmtMapsStatementSkipsDuplicateAndStopsAfterOldestBooking(@TempDir Path tempDirectory)
             throws IOException {
         Path importDirectory = tempDirectory.resolve(".jbanking").resolve("import");
         Files.createDirectories(importDirectory);
@@ -103,6 +103,19 @@ class BankStatementServiceTest {
                     "OwnrAcctBIC": "BYLADEM1ERH",
                     "BookgDt": "2019-06-17",
                     "ValDt": "2019-06-17",
+                    "Amt": "100.00",
+                    "CdtDbtInd": "CRDT",
+                    "BookgTxt": "Vorher",
+                    "RmtInf": "Vorher",
+                    "RmtdNm": "Jürgen Gross",
+                    "RmtdAcctIBAN": "DE57762500000009005273",
+                    "RmtdAcctBIC": "BYLADEM1SFU"
+                  },
+                  {
+                    "OwnrAcctIBAN": "DE78763500001061365707",
+                    "OwnrAcctBIC": "BYLADEM1ERH",
+                    "BookgDt": "2019-06-18",
+                    "ValDt": "2019-06-18",
                     "Amt": "100.00",
                     "CdtDbtInd": "CRDT",
                     "BookgTxt": "Start",
@@ -123,11 +136,25 @@ class BankStatementServiceTest {
                     "RmtdNm": "Vermieter",
                     "RmtdAcctIBAN": "DE11111111111111111111",
                     "RmtdAcctBIC": "TESTDEFFXXX"
+                  },
+                  {
+                    "OwnrAcctIBAN": "DE78763500001061365707",
+                    "OwnrAcctBIC": "BYLADEM1ERH",
+                    "BookgDt": "2019-06-19",
+                    "ValDt": "2019-06-19",
+                    "Amt": "25.00",
+                    "CdtDbtInd": "DBIT",
+                    "BookgTxt": "Nachfolger",
+                    "RmtInf": "Nicht importieren",
+                    "RmtdNm": "Bank",
+                    "RmtdAcctIBAN": "DE22222222222222222222",
+                    "RmtdAcctBIC": "TESTDEFFXXX"
                   }
                 ]
                 """);
 
-        BankStatementDataObject existing = statement(1, LocalDate.of(2019, 6, 17));
+        BankStatementDataObject existing = statement(1, LocalDate.of(2019, 6, 18));
+        existing.setIban("DE78763500001061365707");
         existing.setVerwendungszweck("Start");
         List<BankStatementDataObject> insertedStatements = new ArrayList<>();
         List<BankAccountDataObject> createdAccounts = new ArrayList<>();
@@ -174,8 +201,15 @@ class BankStatementServiceTest {
             System.setProperty("user.home", originalUserHome);
         }
 
-        assertEquals(1, insertedStatements.size());
-        BankStatementDataObject imported = insertedStatements.getFirst();
+        assertEquals(List.of(LocalDate.of(2019, 6, 17), LocalDate.of(2019, 6, 18)),
+                insertedStatements.stream()
+                        .map(statement -> statement.getBuchungsdatum().toInstant()
+                                .atZone(ZoneId.systemDefault()).toLocalDate())
+                        .toList());
+        BankStatementDataObject imported = insertedStatements.stream()
+                .filter(statement -> "Miete Dezember".equals(statement.getVerwendungszweck()))
+                .findFirst()
+                .orElseThrow();
         assertEquals("DE78763500001061365707", imported.getIban());
         assertEquals(LocalDate.of(2019, 6, 18), imported.getBuchungsdatum().toInstant()
                 .atZone(ZoneId.systemDefault()).toLocalDate());

@@ -46,6 +46,7 @@ public class BankStatementService {
     private final BankContactService bankContactService;
     private final Set<String> existingImportStatementKeys = new HashSet<>();
     private final Set<String> knownAccountIbans = new HashSet<>();
+    private final Map<String, LocalDate> oldestImportBookingDates = new HashMap<>();
     private String currentImportAccountName;
     private static final String DATE_FORMAT = "dd.MM.yyyy";
 
@@ -188,6 +189,14 @@ public class BankStatementService {
                 return;
             }
 
+            LocalDate oldestBookingDate = oldestImportBookingDates.get(normalize(statement.getIban()));
+            LocalDate bookingDate = toLocalDate(statement.getBuchungsdatum());
+            if (oldestBookingDate != null && bookingDate != null && bookingDate.isAfter(oldestBookingDate)) {
+                log.info("Buchung ist neuer als die älteste vorhandene Buchung des Kontos und wird übersprungen: {}",
+                        statementKey);
+                return;
+            }
+
             ensureAccountExists(statement.getIban(), getString(stmt, "OwnrAcctBIC"));
             addStatement(statement);
             existingImportStatementKeys.add(statementKey);
@@ -199,9 +208,19 @@ public class BankStatementService {
 
     private void prepareImport() {
         existingImportStatementKeys.clear();
-        getAllStatements().stream()
-                .map(this::buildImportStatementKey)
-                .forEach(existingImportStatementKeys::add);
+        oldestImportBookingDates.clear();
+        for (BankStatementDataObject statement : getAllStatements()) {
+            existingImportStatementKeys.add(buildImportStatementKey(statement));
+
+            String iban = normalize(statement.getIban());
+            LocalDate bookingDate = toLocalDate(statement.getBuchungsdatum());
+            if (!iban.isBlank() && bookingDate != null) {
+                oldestImportBookingDates.merge(
+                        iban,
+                        bookingDate,
+                        (currentOldest, candidate) -> candidate.isBefore(currentOldest) ? candidate : currentOldest);
+            }
+        }
 
         knownAccountIbans.clear();
         List<BankAccountDataObject> accounts = bankAccountService.getAllBankAccounts();
@@ -284,10 +303,12 @@ public class BankStatementService {
     }
 
     private String buildImportStatementKey(BankStatementDataObject statement) {
-        LocalDate bookingDate = statement.getBuchungsdatum() == null
-                ? null
-                : statement.getBuchungsdatum().toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
-        return bookingDate + "|" + defaultString(statement.getVerwendungszweck()).trim();
+        return normalize(statement.getIban()) + "|" + toLocalDate(statement.getBuchungsdatum()) + "|"
+                + defaultString(statement.getVerwendungszweck()).trim();
+    }
+
+    private LocalDate toLocalDate(Date date) {
+        return date == null ? null : date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
     }
 
     public void receiveStmts(DlgCallback dlgCallback, String targetIban) throws Exception {
