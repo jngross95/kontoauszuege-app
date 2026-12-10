@@ -32,6 +32,8 @@ spring:
 vaadin:
   launch-browser: true
   allowed-packages: com.example.kontoauszuege
+  exclude-urls:
+    - /api/**
 
 
 bank-icons:

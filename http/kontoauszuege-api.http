@@ -1,0 +1,41 @@
+### Variablen
+@host = http://localhost:8084
+@iban = DE00000000000000000000
+@filter = Miete
+@bookingDateRange = 2025-2026
+@monthRange = 1.2025-12.2026
+
+
+### Alle Bankkonten
+GET {{host}}/api/bank-accounts
+Accept: application/json
+
+
+### Alle Kontoauszüge ohne Filter
+GET {{host}}/api/bank-statements
+Accept: application/json
+
+
+### Kontoauszüge nach Jahresbereich
+GET {{host}}/api/bank-statements?bookingDateRange={{bookingDateRange}}
+Accept: application/json
+
+
+### Kontoauszüge nach Filter und IBAN
+GET {{host}}/api/bank-statements?filter={{filter}}&iban={{iban}}&bookingDateRange={{bookingDateRange}}
+Accept: application/json
+
+
+### Kontoauszüge mit monatsgenauem Bereich
+GET {{host}}/api/bank-statements?bookingDateRange={{monthRange}}
+Accept: application/json
+
+
+### Einzelnes Jahr
+GET {{host}}/api/bank-statements?bookingDateRange=2025
+Accept: application/json
+
+
+### Ungültiger Zeitraum: erwartet HTTP 400
+GET {{host}}/api/bank-statements?bookingDateRange=ungueltig
+Accept: application/json
