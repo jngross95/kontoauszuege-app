@@ -10,12 +10,12 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Inklusiver, monatsgenauer Zeitraum für das Buchungsdatum von Kontoauszügen.
+ * Inklusiver, monats- oder jahresgenauer Zeitraum für das Buchungsdatum von Kontoauszügen.
  */
 public record StatementMonthRange(YearMonth from, YearMonth to) {
 
-    private static final Pattern RANGE_PATTERN = Pattern.compile(
-            "^\\s*(\\d{1,2})\\.(\\d{4})\\s*-\\s*(\\d{1,2})\\.(\\d{4})\\s*$");
+    private static final Pattern MONTH_YEAR_PATTERN = Pattern.compile("^(\\d{1,2})\\.(\\d{4})$");
+    private static final Pattern YEAR_PATTERN = Pattern.compile("^(\\d{4})$");
 
     public StatementMonthRange {
         Objects.requireNonNull(from, "from");
@@ -41,25 +41,39 @@ public record StatementMonthRange(YearMonth from, YearMonth to) {
             throw new IllegalArgumentException("Bitte einen Zeitraum angeben.");
         }
 
-        Matcher matcher = RANGE_PATTERN.matcher(value);
-        if (!matcher.matches()) {
-            throw new IllegalArgumentException("Format: Monat.Jahr-Monat.Jahr, z. B. 1.2024-12.2026.");
+        String[] boundaries = value.trim().split("\\s*-\\s*", -1);
+        if (boundaries.length > 2 || boundaries[0].isBlank()
+                || (boundaries.length == 2 && boundaries[1].isBlank())) {
+            throw invalidFormat();
         }
 
-        YearMonth from;
-        YearMonth to;
-        try {
-            int fromMonth = Integer.parseInt(matcher.group(1));
-            int fromYear = Integer.parseInt(matcher.group(2));
-            int toMonth = Integer.parseInt(matcher.group(3));
-            int toYear = Integer.parseInt(matcher.group(4));
-            from = YearMonth.of(fromYear, fromMonth);
-            to = YearMonth.of(toYear, toMonth);
-        } catch (RuntimeException ex) {
-            throw new IllegalArgumentException("Monat muss zwischen 1 und 12 liegen.", ex);
-        }
-
+        YearMonth from = parseBoundary(boundaries[0], true);
+        YearMonth to = parseBoundary(boundaries[boundaries.length - 1], false);
         return new StatementMonthRange(from, to);
+    }
+
+    private static YearMonth parseBoundary(String value, boolean start) {
+        Matcher yearMatcher = YEAR_PATTERN.matcher(value);
+        if (yearMatcher.matches()) {
+            return YearMonth.of(Integer.parseInt(yearMatcher.group(1)), start ? 1 : 12);
+        }
+
+        Matcher monthYearMatcher = MONTH_YEAR_PATTERN.matcher(value);
+        if (!monthYearMatcher.matches()) {
+            throw invalidFormat();
+        }
+
+        int month = Integer.parseInt(monthYearMatcher.group(1));
+        int year = Integer.parseInt(monthYearMatcher.group(2));
+        if (month < 1 || month > 12) {
+            throw new IllegalArgumentException("Monat muss zwischen 1 und 12 liegen.");
+        }
+        return YearMonth.of(year, month);
+    }
+
+    private static IllegalArgumentException invalidFormat() {
+        return new IllegalArgumentException(
+                "Format: Jahr oder Jahr-Jahr, alternativ Monat.Jahr-Monat.Jahr.");
     }
 
     public boolean contains(Date bookingDate) {

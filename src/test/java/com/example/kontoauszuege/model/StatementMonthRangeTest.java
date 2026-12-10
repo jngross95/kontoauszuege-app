@@ -24,6 +24,30 @@ class StatementMonthRangeTest {
     }
 
     @Test
+    void parsesYearRange() {
+        StatementMonthRange range = StatementMonthRange.parse("2024-2025");
+
+        assertEquals(YearMonth.of(2024, 1), range.from());
+        assertEquals(YearMonth.of(2025, 12), range.to());
+    }
+
+    @Test
+    void parsesSingleYear() {
+        StatementMonthRange range = StatementMonthRange.parse("2024");
+
+        assertEquals(YearMonth.of(2024, 1), range.from());
+        assertEquals(YearMonth.of(2024, 12), range.to());
+    }
+
+    @Test
+    void parsesMixedYearAndMonthBoundaries() {
+        StatementMonthRange range = StatementMonthRange.parse("3.2024-2025");
+
+        assertEquals(YearMonth.of(2024, 3), range.from());
+        assertEquals(YearMonth.of(2025, 12), range.to());
+    }
+
+    @Test
     void defaultRangeUsesPreviousAndCurrentYear() {
         StatementMonthRange range = StatementMonthRange.defaultFor(YearMonth.of(2026, 12));
 
@@ -45,7 +69,9 @@ class StatementMonthRangeTest {
     void rejectsInvalidOrReversedRange() {
         assertThrows(IllegalArgumentException.class, () -> StatementMonthRange.parse("13.2024-12.2026"));
         assertThrows(IllegalArgumentException.class, () -> StatementMonthRange.parse("12.2026-1.2024"));
-        assertThrows(IllegalArgumentException.class, () -> StatementMonthRange.parse("2024-2026"));
+        assertThrows(IllegalArgumentException.class, () -> StatementMonthRange.parse("2024."));
+        assertThrows(IllegalArgumentException.class, () -> StatementMonthRange.parse("2024-"));
+        assertThrows(IllegalArgumentException.class, () -> StatementMonthRange.parse("2024-2025-2026"));
     }
 
     private static Date date(int year, int month, int day) {

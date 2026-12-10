@@ -165,9 +165,8 @@ public class KontoauszuegeView extends VerticalLayout {
         suchfeld.setValueChangeMode(ValueChangeMode.LAZY);
         suchfeld.addValueChangeListener(e -> ladeKontoauszuege(e.getValue()));
 
-        zeitraumFeld.setLabel("Zeitraum");
+        zeitraumFeld.setAriaLabel("Zeitraum");
         zeitraumFeld.setPlaceholder("1.2024-12.2026");
-        zeitraumFeld.setHelperText("Monatgenau, z. B. 1.2024-12.2026");
         zeitraumFeld.setClearButtonVisible(false);
         zeitraumFeld.setWidth("230px");
         zeitraumFeld.setValueChangeMode(ValueChangeMode.LAZY);
@@ -443,7 +442,6 @@ public class KontoauszuegeView extends VerticalLayout {
             StatementMonthRange neuerZeitraum = StatementMonthRange.parse(value);
             aktiverZeitraum = neuerZeitraum;
             zeitraumFeld.setInvalid(false);
-            zeitraumFeld.setHelperText("Monatgenau, z. B. 1.2024-12.2026");
             ladeKontoauszuege(suchfeld.getValue());
         } catch (IllegalArgumentException ex) {
             zeitraumFeld.setInvalid(true);
