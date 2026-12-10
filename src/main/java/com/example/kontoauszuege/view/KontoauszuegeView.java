@@ -59,7 +59,7 @@ public class KontoauszuegeView extends VerticalLayout {
     public KontoauszuegeView(BankStatementService service, BankAccountService bankAccountService, BaseService baseService) {
         this.service = service;
         this.baseService = baseService;
-        zeitraumFeld.setValue(aktiverZeitraum.format());
+        zeitraumFeld.setValue(aktiverZeitraum.formatYearRange());
 
         setSizeFull();
         setPadding(true);

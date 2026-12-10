@@ -51,7 +51,7 @@ class StatementMonthRangeTest {
     void defaultRangeUsesPreviousAndCurrentYear() {
         StatementMonthRange range = StatementMonthRange.defaultFor(YearMonth.of(2026, 12));
 
-        assertEquals("1.2025-12.2026", range.format());
+        assertEquals("2025-2026", range.formatYearRange());
     }
 
     @Test

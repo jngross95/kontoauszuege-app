@@ -93,4 +93,8 @@ public record StatementMonthRange(YearMonth from, YearMonth to) {
         return from.getMonthValue() + "." + from.getYear()
                 + "-" + to.getMonthValue() + "." + to.getYear();
     }
+
+    public String formatYearRange() {
+        return from.getYear() + "-" + to.getYear();
+    }
 }
