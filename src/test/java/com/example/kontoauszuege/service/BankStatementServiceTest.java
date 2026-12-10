@@ -19,10 +19,46 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class BankStatementServiceTest {
+
+    @Test
+    void receiveStmtsSkipsAccountsThatAreOffline() throws Exception {
+        BankAccountDataObject account = new BankAccountDataObject();
+        account.setIban("DE78763500001061365707");
+        account.setBic("BYLADEM1ERH");
+
+        DataAccessService dataAccessService = new DataAccessService(null, null) {
+            @Override
+            public <T extends DataObject> List<T> getAll(Class<T> type) {
+                return List.of();
+            }
+        };
+        BankAccountService bankAccountService = new BankAccountService(null) {
+            @Override
+            public List<BankAccountDataObject> getAllBankAccounts() {
+                return List.of(account);
+            }
+        };
+        AtomicBoolean contactsRequested = new AtomicBoolean(false);
+        BankContactService bankContactService = new BankContactService(null) {
+            @Override
+            public List<com.example.kontoauszuege.model.BankContactDataObject> getAllBankContacts() {
+                contactsRequested.set(true);
+                return List.of();
+            }
+        };
+        BankStatementService service = new BankStatementService(
+                dataAccessService, bankAccountService, bankContactService);
+
+        service.receiveStmts(null, null);
+
+        assertFalse(contactsRequested.get());
+    }
 
     @Test
     void filtersByBookingDateInclusive() {

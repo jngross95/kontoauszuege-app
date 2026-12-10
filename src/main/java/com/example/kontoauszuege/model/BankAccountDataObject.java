@@ -8,6 +8,7 @@ public class BankAccountDataObject extends DataObject {
     private String bic;
     private String iban;
     private Integer orderIndex;
+    private boolean isOnline = false;
 
     public String getName() {
         return name;
@@ -39,5 +40,13 @@ public class BankAccountDataObject extends DataObject {
 
     public void setOrderIndex(Integer orderIndex) {
         this.orderIndex = orderIndex;
+    }
+
+    public boolean getIsOnline() {
+        return isOnline;
+    }
+
+    public void setIsOnline(boolean isOnline) {
+        this.isOnline = isOnline;
     }
 }

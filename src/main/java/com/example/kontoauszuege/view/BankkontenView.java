@@ -6,6 +6,7 @@ import com.example.kontoauszuege.service.BaseService;
 import com.example.kontoauszuege.service.BankStatementService;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
+import com.vaadin.flow.component.checkbox.Checkbox;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.contextmenu.ContextMenu;
@@ -151,6 +152,18 @@ public class BankkontenView extends VerticalLayout {
                 .setSortable(true)
                 .setAutoWidth(true);
 
+        grid.addColumn(new ComponentRenderer<>(account -> {
+                    Checkbox onlineCheckbox = new Checkbox(account.getIsOnline());
+                    onlineCheckbox.setReadOnly(true);
+                    onlineCheckbox.setAriaLabel("IsOnline");
+                    return onlineCheckbox;
+                }))
+                .setHeader("Online")
+                .setResizable(true)
+                .setSortable(true)
+                .setComparator(java.util.Comparator.comparing(BankAccountDataObject::getIsOnline))
+                .setAutoWidth(true);
+
         grid.setWidthFull();
         grid.addSelectionListener(e -> {
             selected = e.getFirstSelectedItem().orElse(null);
@@ -212,6 +225,8 @@ public class BankkontenView extends VerticalLayout {
         ibanField.setValue(selected.getIban() != null ? selected.getIban() : "");
         ibanField.setReadOnly(true);
 
+        Checkbox onlineField = new Checkbox("Online", selected.getIsOnline());
+
         FormLayout form = new FormLayout();
         form.setResponsiveSteps(
                 new FormLayout.ResponsiveStep("0", 1),
@@ -220,6 +235,7 @@ public class BankkontenView extends VerticalLayout {
         form.add(nameField, 2);
         form.add(bicField, 2);
         form.add(ibanField, 2);
+        form.add(onlineField, 2);
         dialog.add(form);
 
         Button okButton = new Button("Speichern", VaadinIcon.CHECK.create(), e -> {
@@ -229,6 +245,7 @@ public class BankkontenView extends VerticalLayout {
                 return;
             }
             selected.setName(nameField.getValue());
+            selected.setIsOnline(onlineField.getValue());
             bankAccountService.updateBankAccount(selected);
             dialog.close();
             refreshGrid();
@@ -267,6 +284,8 @@ public class BankkontenView extends VerticalLayout {
         ibanField.setWidthFull();
         ibanField.getElement().setAttribute(AUTOCOMPLETE_ATTR, "off");
 
+        Checkbox onlineField = new Checkbox("Online", false);
+
         FormLayout form = new FormLayout();
         form.setResponsiveSteps(
                 new FormLayout.ResponsiveStep("0", 1),
@@ -275,6 +294,7 @@ public class BankkontenView extends VerticalLayout {
         form.add(nameField, 2);
         form.add(bicField, 2);
         form.add(ibanField, 2);
+        form.add(onlineField, 2);
 
         dialog.add(form);
 
@@ -289,6 +309,7 @@ public class BankkontenView extends VerticalLayout {
             newAccount.setName(nameField.getValue());
             newAccount.setBic(bicField.getValue());
             newAccount.setIban(ibanField.getValue());
+            newAccount.setIsOnline(onlineField.getValue());
 
             bankAccountService.addBankAccount(newAccount);
             dialog.close();

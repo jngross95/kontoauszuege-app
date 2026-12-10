@@ -315,8 +315,9 @@ public class BankStatementService {
         String normTarget = (targetIban == null || targetIban.isBlank()) ? null : normalize(targetIban);
 
         List<BankStatementDataObject> bestehendeStatements = getAllStatements();
-        List<BankAccountDataObject> konten = bankAccountService.getAllBankAccounts();
-        List<BankContactDataObject> kontakte = bankContactService.getAllBankContacts();
+        List<BankAccountDataObject> konten = bankAccountService.getAllBankAccounts().stream()
+                .filter(BankAccountDataObject::getIsOnline)
+                .collect(java.util.stream.Collectors.toList());
 
         // If a specific IBAN was provided, only consider that account
         if (normTarget != null) {
@@ -324,6 +325,12 @@ public class BankStatementService {
                     .filter(konto -> normTarget.equals(normalize(konto.getIban())))
                     .collect(java.util.stream.Collectors.toList());
         }
+
+        if (konten.isEmpty()) {
+            return;
+        }
+
+        List<BankContactDataObject> kontakte = bankContactService.getAllBankContacts();
 
         HashMap<String, BankStatementDataObject> vorhandeneKeys = new HashMap<String, BankStatementDataObject>();
         for (BankStatementDataObject statement : bestehendeStatements) {
