@@ -3,6 +3,7 @@ package com.example.kontoauszuege.service;
 import com.example.kontoauszuege.model.BankAccountDataObject;
 import com.example.kontoauszuege.model.BankContactDataObject;
 import com.example.kontoauszuege.model.BankStatementDataObject;
+import com.example.kontoauszuege.model.StatementMonthRange;
 import com.example.kontoauszuege.service.BankAccess.BankConnection;
 import com.example.kontoauszuege.service.BankAccess.DlgCallback;
 import com.example.kontoauszuege.service.BankAccess.KontoBuchung;
@@ -55,6 +56,14 @@ public class BankStatementService {
      * The searchable fields are: Wertstellungsdatum (formatted), Empfänger (UI) and Verwendungszweck.
      */
     public List<BankStatementDataObject> getStatements(String filter, String iban) {
+        return getStatements(filter, iban, null);
+    }
+
+    /**
+     * Returns statements filtered by an optional search filter, IBAN and booking date range.
+     */
+    public List<BankStatementDataObject> getStatements(
+            String filter, String iban, StatementMonthRange bookingDateRange) {
         List<String> tokens;
         if (filter == null || filter.isBlank()) {
             tokens = List.of();
@@ -67,6 +76,7 @@ public class BankStatementService {
         }
 
         List<BankStatementDataObject> liste = getAllStatements().stream()
+                .filter(s -> bookingDateRange == null || bookingDateRange.contains(s.getBuchungsdatum()))
                 .filter(s -> {
                     if (tokens.isEmpty()) return true;
                     String datum = "";
@@ -227,7 +237,12 @@ public class BankStatementService {
      * @return the created File
      */
     public java.io.File exportStatementsAsSpreadsheet(String filter, String activeIban) throws Exception {
-        List<BankStatementDataObject> statements = getStatements(filter, activeIban);
+        return exportStatementsAsSpreadsheet(filter, activeIban, null);
+    }
+
+    public java.io.File exportStatementsAsSpreadsheet(
+            String filter, String activeIban, StatementMonthRange bookingDateRange) throws Exception {
+        List<BankStatementDataObject> statements = getStatements(filter, activeIban, bookingDateRange);
 
         String uuid = java.util.UUID.randomUUID().toString();
         String filename = "kontoauszuege-" + uuid + ".xlsx";

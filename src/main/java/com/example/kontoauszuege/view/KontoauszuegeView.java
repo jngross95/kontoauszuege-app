@@ -2,6 +2,7 @@ package com.example.kontoauszuege.view;
 
 import com.example.kontoauszuege.model.BankAccountDataObject;
 import com.example.kontoauszuege.model.BankStatementDataObject;
+import com.example.kontoauszuege.model.StatementMonthRange;
 import com.example.kontoauszuege.service.BankAccountService;
 import com.example.kontoauszuege.service.BaseService;
 import com.example.kontoauszuege.service.BankStatementService;
@@ -44,7 +45,9 @@ public class KontoauszuegeView extends VerticalLayout {
     private final transient BaseService baseService;
     private final Grid<BankStatementDataObject> grid = new Grid<>(BankStatementDataObject.class, false);
     private final TextField suchfeld = new TextField();
+    private final TextField zeitraumFeld = new TextField();
     private final Select<BankAccountDataObject> kontoSelect = new Select<>();
+    private StatementMonthRange aktiverZeitraum = StatementMonthRange.currentDefault();
     private String aktiveKontoIban = null;
     private final Map<String, String> ibanZuKontoname = new HashMap<>();
     private final Map<String, String> ibanZuBic = new HashMap<>();
@@ -56,6 +59,7 @@ public class KontoauszuegeView extends VerticalLayout {
     public KontoauszuegeView(BankStatementService service, BankAccountService bankAccountService, BaseService baseService) {
         this.service = service;
         this.baseService = baseService;
+        zeitraumFeld.setValue(aktiverZeitraum.format());
 
         setSizeFull();
         setPadding(true);
@@ -161,6 +165,14 @@ public class KontoauszuegeView extends VerticalLayout {
         suchfeld.setValueChangeMode(ValueChangeMode.LAZY);
         suchfeld.addValueChangeListener(e -> ladeKontoauszuege(e.getValue()));
 
+        zeitraumFeld.setLabel("Zeitraum");
+        zeitraumFeld.setPlaceholder("1.2024-12.2026");
+        zeitraumFeld.setHelperText("Monatgenau, z. B. 1.2024-12.2026");
+        zeitraumFeld.setClearButtonVisible(false);
+        zeitraumFeld.setWidth("230px");
+        zeitraumFeld.setValueChangeMode(ValueChangeMode.LAZY);
+        zeitraumFeld.addValueChangeListener(e -> aktualisiereZeitraum(e.getValue()));
+
         Button alleHolenButton = new Button("Kontoauszüge Holen", VaadinIcon.REFRESH.create());
         alleHolenButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
         alleHolenButton.addClickListener(e -> {
@@ -226,7 +238,8 @@ public class KontoauszuegeView extends VerticalLayout {
         Button exportButton = new Button("Exportieren", VaadinIcon.DOWNLOAD.create());
         exportButton.addClickListener(e -> {
             try {
-                java.io.File out = service.exportStatementsAsSpreadsheet(suchfeld.getValue(), aktiveKontoIban);
+                java.io.File out = service.exportStatementsAsSpreadsheet(
+                        suchfeld.getValue(), aktiveKontoIban, aktiverZeitraum);
                 try {
                     StreamResource resource = new StreamResource(out.getName(), (com.vaadin.flow.server.InputStreamFactory) () -> {
                         try {
@@ -254,10 +267,14 @@ public class KontoauszuegeView extends VerticalLayout {
         left.add(exportButton);
         left.setAlignItems(Alignment.BASELINE);
 
-        HorizontalLayout toolbar = new HorizontalLayout(left, suchfeld);
+        HorizontalLayout mitte = new HorizontalLayout(zeitraumFeld, suchfeld);
+        mitte.setAlignItems(Alignment.BASELINE);
+        mitte.setJustifyContentMode(FlexComponent.JustifyContentMode.CENTER);
+
+        HorizontalLayout toolbar = new HorizontalLayout(left, mitte);
         toolbar.setWidthFull();
         toolbar.setAlignItems(Alignment.BASELINE);
-        toolbar.expand(left);
+        toolbar.expand(mitte);
         return toolbar;
     }
 
@@ -417,9 +434,21 @@ public class KontoauszuegeView extends VerticalLayout {
     }
 
     private void ladeKontoauszuege(String filter) {
-        // Delegate filtering to business layer; pass UI filter string and optional IBAN
-        var liste = service.getStatements(filter, aktiveKontoIban);
+        var liste = service.getStatements(filter, aktiveKontoIban, aktiverZeitraum);
         grid.setItems(liste);
+    }
+
+    private void aktualisiereZeitraum(String value) {
+        try {
+            StatementMonthRange neuerZeitraum = StatementMonthRange.parse(value);
+            aktiverZeitraum = neuerZeitraum;
+            zeitraumFeld.setInvalid(false);
+            zeitraumFeld.setHelperText("Monatgenau, z. B. 1.2024-12.2026");
+            ladeKontoauszuege(suchfeld.getValue());
+        } catch (IllegalArgumentException ex) {
+            zeitraumFeld.setInvalid(true);
+            zeitraumFeld.setErrorMessage(ex.getMessage());
+        }
     }
 
     private Image kontoIcon(BankAccountDataObject konto) {
