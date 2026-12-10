@@ -1,0 +1,4 @@
+
+interface:
+  display_name: "Kontoauszüge abrufen"
+  short_description: "Kontoauszüge über die lokale JSON-API abrufen"
