@@ -1,13 +1,22 @@
 package com.example.kontoauszuege.service;
 
+import com.example.kontoauszuege.model.BankAccountDataObject;
 import com.example.kontoauszuege.model.BankStatementDataObject;
 import com.example.kontoauszuege.model.Entity;
 import com.example.kontoauszuege.model.StatementMonthRange;
 import com.example.kontoauszuege.service.DataAccess.DataAccessService;
+import com.example.kontoauszuege.service.DataAccess.DataObject;
+import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
@@ -40,6 +49,150 @@ class BankStatementServiceTest {
                 "", null, StatementMonthRange.parse("1.2024-12.2026"));
 
         assertEquals(List.of(last, first), result);
+    }
+
+    @Test
+    void importsAllJsonArraysFromImportDirectory(@TempDir Path tempDirectory) throws IOException {
+        Path importDirectory = tempDirectory.resolve(".jbanking").resolve("import");
+        Files.createDirectories(importDirectory);
+        Files.writeString(importDirectory.resolve("a.json"), "[{\"id\":1}]");
+        Files.writeString(importDirectory.resolve("b.JSON"), "[{\"id\":2},{\"id\":3}]");
+        Files.writeString(importDirectory.resolve("ignored.txt"), "[{\"id\":4}]");
+
+        List<Integer> importedIds = new ArrayList<>();
+        DataAccessService dataAccessService = new DataAccessService(null, null) {
+            @Override
+            public <T extends DataObject> List<T> getAll(Class<T> type) {
+                return List.of();
+            }
+        };
+        BankAccountService bankAccountService = new BankAccountService(null) {
+            @Override
+            public List<BankAccountDataObject> getAllBankAccounts() {
+                return List.of();
+            }
+        };
+        BankStatementService service = new BankStatementService(
+                dataAccessService, bankAccountService, null) {
+            @Override
+            public void ImportStmt(JsonObject stmt) {
+                importedIds.add(stmt.get("id").getAsInt());
+            }
+        };
+
+        String originalUserHome = System.getProperty("user.home");
+        try {
+            System.setProperty("user.home", tempDirectory.toString());
+            service.Import();
+        } finally {
+            System.setProperty("user.home", originalUserHome);
+        }
+
+        assertEquals(List.of(1, 2, 3), importedIds);
+    }
+
+    @Test
+    void importStmtMapsStatementSkipsDuplicateAndCreatesAccount(@TempDir Path tempDirectory)
+            throws IOException {
+        Path importDirectory = tempDirectory.resolve(".jbanking").resolve("import");
+        Files.createDirectories(importDirectory);
+        Files.writeString(importDirectory.resolve("Importkonto.json"), """
+                [
+                  {
+                    "OwnrAcctIBAN": "DE78763500001061365707",
+                    "OwnrAcctBIC": "BYLADEM1ERH",
+                    "BookgDt": "2019-06-17",
+                    "ValDt": "2019-06-17",
+                    "Amt": "100.00",
+                    "CdtDbtInd": "CRDT",
+                    "BookgTxt": "Start",
+                    "RmtInf": "Start",
+                    "RmtdNm": "Jürgen Gross",
+                    "RmtdAcctIBAN": "DE57762500000009005273",
+                    "RmtdAcctBIC": "BYLADEM1SFU"
+                  },
+                  {
+                    "OwnrAcctIBAN": "DE78763500001061365707",
+                    "OwnrAcctBIC": "BYLADEM1ERH",
+                    "BookgDt": "2019-06-18",
+                    "ValDt": "2019-06-19",
+                    "Amt": "100.00",
+                    "CdtDbtInd": "DBIT",
+                    "BookgTxt": "Miete",
+                    "RmtInf": "Miete Dezember",
+                    "RmtdNm": "Vermieter",
+                    "RmtdAcctIBAN": "DE11111111111111111111",
+                    "RmtdAcctBIC": "TESTDEFFXXX"
+                  }
+                ]
+                """);
+
+        BankStatementDataObject existing = statement(1, LocalDate.of(2019, 6, 17));
+        existing.setVerwendungszweck("Start");
+        List<BankStatementDataObject> insertedStatements = new ArrayList<>();
+        List<BankAccountDataObject> createdAccounts = new ArrayList<>();
+
+        DataAccessService dataAccessService = new DataAccessService(null, null) {
+            @Override
+            public <T extends DataObject> List<T> getAll(Class<T> type) {
+                if (type == BankStatementDataObject.class) {
+                    @SuppressWarnings("unchecked")
+                    List<T> result = (List<T>) List.of(existing);
+                    return result;
+                }
+                return List.of();
+            }
+
+            @Override
+            public <T extends DataObject> T insert(T obj) {
+                if (obj instanceof BankStatementDataObject statement) {
+                    insertedStatements.add(statement);
+                }
+                return obj;
+            }
+        };
+        BankAccountService bankAccountService = new BankAccountService(null) {
+            @Override
+            public List<BankAccountDataObject> getAllBankAccounts() {
+                return List.of();
+            }
+
+            @Override
+            public BankAccountDataObject addBankAccount(BankAccountDataObject account) {
+                createdAccounts.add(account);
+                return account;
+            }
+        };
+        BankStatementService service = new BankStatementService(
+                dataAccessService, bankAccountService, null);
+
+        String originalUserHome = System.getProperty("user.home");
+        try {
+            System.setProperty("user.home", tempDirectory.toString());
+            service.Import();
+        } finally {
+            System.setProperty("user.home", originalUserHome);
+        }
+
+        assertEquals(1, insertedStatements.size());
+        BankStatementDataObject imported = insertedStatements.getFirst();
+        assertEquals("DE78763500001061365707", imported.getIban());
+        assertEquals(LocalDate.of(2019, 6, 18), imported.getBuchungsdatum().toInstant()
+                .atZone(ZoneId.systemDefault()).toLocalDate());
+        assertEquals(LocalDate.of(2019, 6, 19), imported.getWertstellungsdatum().toInstant()
+                .atZone(ZoneId.systemDefault()).toLocalDate());
+        assertEquals("Miete", imported.getGeschaeftsvorfall());
+        assertEquals("Vermieter", imported.getEmpfaenger());
+        assertEquals("DE11111111111111111111", imported.getEmpfaengerKontoNr());
+        assertEquals("TESTDEFFXXX", imported.getEmpfaengerBLZ());
+        assertEquals(0, new BigDecimal("-100.00").compareTo(imported.getBetrag()));
+        assertEquals("Miete Dezember", imported.getVerwendungszweck());
+
+        assertEquals(1, createdAccounts.size());
+        BankAccountDataObject account = createdAccounts.getFirst();
+        assertEquals("Importkonto", account.getName());
+        assertEquals("DE78763500001061365707", account.getIban());
+        assertEquals("BYLADEM1ERH", account.getBic());
     }
 
     private static BankStatementDataObject statement(long id, LocalDate bookingDate) {

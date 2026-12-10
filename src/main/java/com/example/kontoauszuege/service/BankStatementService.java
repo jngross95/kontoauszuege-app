@@ -8,9 +8,22 @@ import com.example.kontoauszuege.service.BankAccess.BankConnection;
 import com.example.kontoauszuege.service.BankAccess.DlgCallback;
 import com.example.kontoauszuege.service.BankAccess.KontoBuchung;
 import com.example.kontoauszuege.service.DataAccess.DataAccessService;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.io.IOException;
+import java.io.Reader;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
 import java.util.Comparator;
@@ -22,13 +35,18 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 
 @Service
 public class BankStatementService {
 
+    private static final Logger log = LoggerFactory.getLogger(BankStatementService.class);
     private final DataAccessService dataAccessService;
     private final BankAccountService bankAccountService;
     private final BankContactService bankContactService;
+    private final Set<String> existingImportStatementKeys = new HashSet<>();
+    private final Set<String> knownAccountIbans = new HashSet<>();
+    private String currentImportAccountName;
     private static final String DATE_FORMAT = "dd.MM.yyyy";
 
     public BankStatementService(DataAccessService dataAccessService,
@@ -110,6 +128,166 @@ public class BankStatementService {
 
     public BankStatementDataObject addStatement(BankStatementDataObject statement) {
         return dataAccessService.insert(statement);
+    }
+
+    public synchronized void Import() {
+        Path importDirectory = Path.of(System.getProperty("user.home"), ".jbanking", "import");
+        if (!Files.isDirectory(importDirectory)) {
+            log.warn("Import-Verzeichnis existiert nicht: {}", importDirectory);
+            return;
+        }
+
+        try {
+            prepareImport();
+        } catch (RuntimeException ex) {
+            log.error("Fehler beim Vorbereiten des Imports", ex);
+            return;
+        }
+
+        try (Stream<Path> files = Files.list(importDirectory)) {
+            files.filter(Files::isRegularFile)
+                    .filter(path -> path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".json"))
+                    .sorted()
+                    .forEach(this::importFile);
+        } catch (IOException ex) {
+            log.error("Fehler beim Lesen des Import-Verzeichnisses: {}", importDirectory, ex);
+        }
+    }
+
+    private void importFile(Path file) {
+        log.info("ImportFile: {}", file);
+        String fileName = file.getFileName().toString();
+        currentImportAccountName = fileName.substring(0, fileName.length() - ".json".length());
+        try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            JsonElement root = JsonParser.parseReader(reader);
+            if (!root.isJsonArray()) {
+                log.warn("Import-Datei enthält kein JSON-Array: {}", file);
+                return;
+            }
+
+            for (JsonElement statement : root.getAsJsonArray()) {
+                if (statement.isJsonObject()) {
+                    ImportStmt(statement.getAsJsonObject());
+                } else {
+                    log.warn("Array-Element in {} ist kein JSON-Objekt und wird übersprungen", file);
+                }
+            }
+        } catch (IOException | RuntimeException ex) {
+            log.error("Fehler beim Import der Datei: {}", file, ex);
+        } finally {
+            currentImportAccountName = null;
+        }
+    }
+
+    public void ImportStmt(JsonObject stmt) {
+        try {
+            BankStatementDataObject statement = createStatement(stmt);
+            String statementKey = buildImportStatementKey(statement);
+            if (existingImportStatementKeys.contains(statementKey)) {
+                log.info("Buchung bereits vorhanden und wird übersprungen: {}", statementKey);
+                return;
+            }
+
+            ensureAccountExists(statement.getIban(), getString(stmt, "OwnrAcctBIC"));
+            addStatement(statement);
+            existingImportStatementKeys.add(statementKey);
+            log.info("Buchung importiert: {}", statementKey);
+        } catch (RuntimeException ex) {
+            log.error("Fehler beim Import einer Buchung: {}", stmt, ex);
+        }
+    }
+
+    private void prepareImport() {
+        existingImportStatementKeys.clear();
+        getAllStatements().stream()
+                .map(this::buildImportStatementKey)
+                .forEach(existingImportStatementKeys::add);
+
+        knownAccountIbans.clear();
+        List<BankAccountDataObject> accounts = bankAccountService.getAllBankAccounts();
+        if (accounts != null) {
+            accounts.stream()
+                    .map(BankAccountDataObject::getIban)
+                    .map(this::normalize)
+                    .filter(iban -> !iban.isBlank())
+                    .forEach(knownAccountIbans::add);
+        }
+    }
+
+    private BankStatementDataObject createStatement(JsonObject stmt) {
+        String iban = normalize(requiredString(stmt, "OwnrAcctIBAN"));
+        String bookingDate = requiredString(stmt, "BookgDt");
+        String valueDate = requiredString(stmt, "ValDt");
+        String businessType = getString(stmt, "BookgTxt");
+
+        BankStatementDataObject statement = new BankStatementDataObject();
+        statement.setIban(iban);
+        statement.setBuchungsdatum(parseImportDate(bookingDate, "BookgDt"));
+        statement.setWertstellungsdatum(parseImportDate(valueDate, "ValDt"));
+        statement.setGeschaeftsvorfall(businessType);
+        statement.setEmpfaenger(getString(stmt, "RmtdNm"));
+        statement.setEmpfaengerKontoNr(getString(stmt, "RmtdAcctIBAN"));
+        statement.setEmpfaengerBLZ(getString(stmt, "RmtdAcctBIC"));
+        statement.setBetrag(parseImportAmount(stmt));
+        statement.setVerwendungszweck(getString(stmt, "RmtInf"));
+        return statement;
+    }
+
+    private BigDecimal parseImportAmount(JsonObject stmt) {
+        BigDecimal amount = new BigDecimal(requiredString(stmt, "Amt"));
+        String creditDebitIndicator = getString(stmt, "CdtDbtInd");
+        if ("DBIT".equalsIgnoreCase(creditDebitIndicator)) {
+            return amount.abs().negate();
+        }
+        if ("CRDT".equalsIgnoreCase(creditDebitIndicator)) {
+            return amount.abs();
+        }
+        return amount;
+    }
+
+    private Date parseImportDate(String value, String field) {
+        try {
+            LocalDate date = LocalDate.parse(value);
+            return Date.from(date.atStartOfDay(ZoneId.systemDefault()).toInstant());
+        } catch (DateTimeParseException ex) {
+            throw new IllegalArgumentException("Ungültiges Datum in " + field + ": " + value, ex);
+        }
+    }
+
+    private void ensureAccountExists(String iban, String bic) {
+        String normalizedIban = normalize(iban);
+        if (normalizedIban.isBlank() || knownAccountIbans.contains(normalizedIban)) {
+            return;
+        }
+
+        BankAccountDataObject account = new BankAccountDataObject();
+        account.setName(currentImportAccountName == null || currentImportAccountName.isBlank()
+                ? normalizedIban
+                : currentImportAccountName);
+        account.setIban(normalizedIban);
+        account.setBic(bic == null ? "" : bic.trim().toUpperCase(Locale.ROOT));
+        bankAccountService.addBankAccount(account);
+        knownAccountIbans.add(normalizedIban);
+    }
+
+    private String requiredString(JsonObject object, String field) {
+        String value = getString(object, field);
+        if (value.isBlank()) {
+            throw new IllegalArgumentException("Pflichtfeld fehlt: " + field);
+        }
+        return value;
+    }
+
+    private String getString(JsonObject object, String field) {
+        JsonElement element = object.get(field);
+        return element == null || element.isJsonNull() ? "" : element.getAsString();
+    }
+
+    private String buildImportStatementKey(BankStatementDataObject statement) {
+        LocalDate bookingDate = statement.getBuchungsdatum() == null
+                ? null
+                : statement.getBuchungsdatum().toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+        return bookingDate + "|" + defaultString(statement.getVerwendungszweck()).trim();
     }
 
     public void receiveStmts(DlgCallback dlgCallback, String targetIban) throws Exception {

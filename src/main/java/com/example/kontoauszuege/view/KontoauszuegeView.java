@@ -263,7 +263,9 @@ public class KontoauszuegeView extends VerticalLayout {
                 error.addThemeVariants(NotificationVariant.LUMO_ERROR);
             }
         });
-        left.add(exportButton);
+        Button importButton = new Button("Import", VaadinIcon.UPLOAD.create());
+        importButton.addClickListener(e -> service.Import());
+        left.add(exportButton, importButton);
         left.setAlignItems(Alignment.BASELINE);
 
         HorizontalLayout mitte = new HorizontalLayout(zeitraumFeld, suchfeld);
