@@ -2,12 +2,16 @@ package com.example.kontoauszuege.service;
 
 import com.example.kontoauszuege.model.BankStatementDataObject;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.util.DefaultIndenter;
+import tools.jackson.core.util.DefaultPrettyPrinter;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectWriter;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -21,11 +25,13 @@ import java.util.TreeMap;
 public class Backup {
 
     private final BankStatementService bankStatementService;
-    private final ObjectMapper objectMapper;
+    private final ObjectWriter jsonWriter;
 
     public Backup(BankStatementService bankStatementService, ObjectMapper objectMapper) {
         this.bankStatementService = bankStatementService;
-        this.objectMapper = objectMapper;
+        DefaultPrettyPrinter prettyPrinter = new DefaultPrettyPrinter();
+        prettyPrinter.indentArraysWith(DefaultIndenter.SYSTEM_LINEFEED_INSTANCE);
+        this.jsonWriter = objectMapper.writer().with(prettyPrinter);
     }
 
     public void backup() throws IOException {
@@ -74,8 +80,12 @@ public class Backup {
                         + String.format(Locale.ROOT, "%02d", yearMonth.getMonthValue())
                         + ".json";
                 Path backupFile = accountDirectory.resolve(fileName);
-                String json = objectMapper.writeValueAsString(statements);
-                Files.writeString(backupFile, json, StandardCharsets.UTF_8);
+                String json = jsonWriter.writeValueAsString(statements)
+                        + System.lineSeparator();
+                Files.writeString(backupFile, json, StandardCharsets.UTF_8,
+                        StandardOpenOption.CREATE,
+                        StandardOpenOption.TRUNCATE_EXISTING,
+                        StandardOpenOption.WRITE);
             }
         }
     }

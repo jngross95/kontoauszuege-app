@@ -35,12 +35,15 @@ class BackupTest {
         ObjectMapper objectMapper = new ObjectMapper();
         Backup backup = new Backup(bankStatementService, objectMapper);
 
-        backup.backup(tempDirectory);
-
         Path januaryBackup = tempDirectory.resolve(
                 "backup/statements/DE222222/2024.01.json");
         Path februaryBackup = tempDirectory.resolve(
                 "backup/statements/DE111111/2024.02.json");
+        Files.createDirectories(januaryBackup.getParent());
+        Files.writeString(januaryBackup, "vorhandener Inhalt");
+
+        backup.backup(tempDirectory);
+
         assertTrue(Files.isRegularFile(januaryBackup));
         assertTrue(Files.isRegularFile(februaryBackup));
         assertFalse(Files.exists(tempDirectory.resolve(
@@ -52,6 +55,13 @@ class BackupTest {
                 java.util.Arrays.stream(januaryStatements)
                         .map(BankStatementDataObject::getBuchungsId)
                         .toList());
+
+        String januaryJson = Files.readString(januaryBackup);
+        String newline = System.lineSeparator();
+        assertTrue(januaryJson.startsWith("[" + newline + "  {"), januaryJson);
+        assertTrue(januaryJson.contains(newline + "  }," + newline + "  {"), januaryJson);
+        assertTrue(januaryJson.endsWith(newline + "  }" + newline + "]" + newline), januaryJson);
+        assertFalse(januaryJson.contains("vorhandener Inhalt"));
     }
 
     private static BankStatementDataObject statement(
