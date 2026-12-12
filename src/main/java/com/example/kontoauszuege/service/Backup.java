@@ -1,6 +1,10 @@
 package com.example.kontoauszuege.service;
 
+import com.example.kontoauszuege.model.BankAccountDataObject;
+import com.example.kontoauszuege.model.BankContactDataObject;
 import com.example.kontoauszuege.model.BankStatementDataObject;
+import com.example.kontoauszuege.model.DocumentDataObject;
+import com.example.kontoauszuege.model.UeberweisungDataObject;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.util.DefaultIndenter;
 import tools.jackson.core.util.DefaultPrettyPrinter;
@@ -12,6 +16,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -25,10 +31,23 @@ import java.util.TreeMap;
 public class Backup {
 
     private final BankStatementService bankStatementService;
+    private final DocumentService documentService;
+    private final UeberweisungService ueberweisungService;
+    private final BankContactService bankContactService;
+    private final BankAccountService bankAccountService;
     private final ObjectWriter jsonWriter;
 
-    public Backup(BankStatementService bankStatementService, ObjectMapper objectMapper) {
+    public Backup(BankStatementService bankStatementService,
+                  DocumentService documentService,
+                  UeberweisungService ueberweisungService,
+                  BankContactService bankContactService,
+                  BankAccountService bankAccountService,
+                  ObjectMapper objectMapper) {
         this.bankStatementService = bankStatementService;
+        this.documentService = documentService;
+        this.ueberweisungService = ueberweisungService;
+        this.bankContactService = bankContactService;
+        this.bankAccountService = bankAccountService;
         DefaultPrettyPrinter prettyPrinter = new DefaultPrettyPrinter();
         prettyPrinter.indentArraysWith(DefaultIndenter.SYSTEM_LINEFEED_INSTANCE);
         this.jsonWriter = objectMapper.writer().with(prettyPrinter);
@@ -39,6 +58,17 @@ public class Backup {
     }
 
     void backup(Path jbankingDirectory) throws IOException {
+        Path backupDirectory = jbankingDirectory.resolve("backup");
+        backupStatements(backupDirectory.resolve("statements"));
+        backupDocuments(backupDirectory.resolve("documents"));
+        backupUeberweisungen(backupDirectory.resolve("ueberweisungen"));
+        writeJson(backupDirectory.resolve("bank-contacts.json"),
+                bankContactService.getAllBankContacts());
+        writeJson(backupDirectory.resolve("accounts.json"),
+                bankAccountService.getAllBankAccounts());
+    }
+
+    private void backupStatements(Path statementsDirectory) throws IOException {
         Map<String, Map<YearMonth, List<BankStatementDataObject>>> statementsByAccountAndMonth =
                 new TreeMap<>();
 
@@ -61,11 +91,9 @@ public class Backup {
                     .add(statement);
         }
 
-        Path statementsDirectory = jbankingDirectory.resolve("backup").resolve("statements");
         for (Map.Entry<String, Map<YearMonth, List<BankStatementDataObject>>> accountEntry
                 : statementsByAccountAndMonth.entrySet()) {
             Path accountDirectory = statementsDirectory.resolve(accountEntry.getKey());
-            Files.createDirectories(accountDirectory);
 
             for (Map.Entry<YearMonth, List<BankStatementDataObject>> monthEntry
                     : accountEntry.getValue().entrySet()) {
@@ -76,18 +104,99 @@ public class Backup {
                                 Comparator.nullsLast(Comparator.naturalOrder())));
 
                 YearMonth yearMonth = monthEntry.getKey();
-                String fileName = yearMonth.getYear() + "."
-                        + String.format(Locale.ROOT, "%02d", yearMonth.getMonthValue())
-                        + ".json";
-                Path backupFile = accountDirectory.resolve(fileName);
-                String json = jsonWriter.writeValueAsString(statements)
-                        + System.lineSeparator();
-                Files.writeString(backupFile, json, StandardCharsets.UTF_8,
-                        StandardOpenOption.CREATE,
-                        StandardOpenOption.TRUNCATE_EXISTING,
-                        StandardOpenOption.WRITE);
+                writeJson(accountDirectory.resolve(monthFileName(yearMonth)), statements);
             }
         }
+    }
+
+    private void backupDocuments(Path documentsDirectory) throws IOException {
+        Map<YearMonth, List<DocumentDataObject>> documentsByMonth = new TreeMap<>();
+        for (DocumentDataObject document : documentService.getAllDocuments()) {
+            if (document == null) {
+                continue;
+            }
+            LocalDate documentDate = documentDate(document);
+            if (documentDate == null) {
+                continue;
+            }
+            documentsByMonth.computeIfAbsent(YearMonth.from(documentDate), ignored -> new ArrayList<>())
+                    .add(document);
+        }
+
+        for (Map.Entry<YearMonth, List<DocumentDataObject>> monthEntry : documentsByMonth.entrySet()) {
+            List<DocumentDataObject> documents = monthEntry.getValue();
+            documents.sort(Comparator
+                    .comparing(this::documentDate,
+                            Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparing(DocumentDataObject::getFileName,
+                            Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)));
+            writeJson(documentsDirectory.resolve(monthFileName(monthEntry.getKey())), documents);
+        }
+    }
+
+    private void backupUeberweisungen(Path ueberweisungenDirectory) throws IOException {
+        Map<YearMonth, List<UeberweisungDataObject>> ueberweisungenByMonth = new TreeMap<>();
+        for (UeberweisungDataObject ueberweisung : ueberweisungService.findAll()) {
+            if (ueberweisung == null) {
+                continue;
+            }
+            LocalDateTime created = ueberweisungDate(ueberweisung);
+            if (created == null) {
+                continue;
+            }
+            ueberweisungenByMonth.computeIfAbsent(YearMonth.from(created), ignored -> new ArrayList<>())
+                    .add(ueberweisung);
+        }
+
+        for (Map.Entry<YearMonth, List<UeberweisungDataObject>> monthEntry
+                : ueberweisungenByMonth.entrySet()) {
+            List<UeberweisungDataObject> ueberweisungen = monthEntry.getValue();
+            ueberweisungen.sort(Comparator
+                    .comparing(this::ueberweisungDate,
+                            Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparing(UeberweisungDataObject::getPk,
+                            Comparator.nullsLast(Comparator.naturalOrder())));
+            writeJson(ueberweisungenDirectory.resolve(monthFileName(monthEntry.getKey())),
+                    ueberweisungen);
+        }
+    }
+
+    private LocalDate documentDate(DocumentDataObject document) {
+        if (document.getDatum() != null) {
+            return document.getDatum();
+        }
+        if (document.getFileModifyDate() != null) {
+            return document.getFileModifyDate()
+                    .atZone(ZoneId.systemDefault())
+                    .toLocalDate();
+        }
+        if (document.getEntity() != null && document.getEntity().getDate() != null) {
+            return document.getEntity().getDate().toLocalDate();
+        }
+        return null;
+    }
+
+    private LocalDateTime ueberweisungDate(UeberweisungDataObject ueberweisung) {
+        if (ueberweisung.getEntity() == null || ueberweisung.getEntity().getDate() == null) {
+            return null;
+        }
+        return ueberweisung.getEntity().getDate();
+    }
+
+    private String monthFileName(YearMonth yearMonth) {
+        return yearMonth.getYear() + "."
+                + String.format(Locale.ROOT, "%02d", yearMonth.getMonthValue())
+                + ".json";
+    }
+
+    private void writeJson(Path backupFile, Object value) throws IOException {
+        Files.createDirectories(backupFile.getParent());
+        String json = jsonWriter.writeValueAsString(value)
+                + System.lineSeparator();
+        Files.writeString(backupFile, json, StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE,
+                StandardOpenOption.TRUNCATE_EXISTING,
+                StandardOpenOption.WRITE);
     }
 
     private String normalizeIban(String iban) {

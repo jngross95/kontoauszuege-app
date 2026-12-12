@@ -1,13 +1,20 @@
 package com.example.kontoauszuege.service;
 
+import com.example.kontoauszuege.model.BankAccountDataObject;
+import com.example.kontoauszuege.model.BankContactDataObject;
 import com.example.kontoauszuege.model.BankStatementDataObject;
+import com.example.kontoauszuege.model.DocumentDataObject;
+import com.example.kontoauszuege.model.Entity;
+import com.example.kontoauszuege.model.UeberweisungDataObject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Date;
 import java.util.List;
@@ -23,17 +30,12 @@ class BackupTest {
 
     @Test
     void writesStatementsPerAccountAndMonthInAscendingOrder() throws Exception {
-        BankStatementService bankStatementService = new BankStatementService(null, null, null) {
-            @Override
-            public List<BankStatementDataObject> getAllStatements() {
-                return List.of(
-                        statement("DE22 2222", "later-january", 2024, 1, 20),
-                        statement("DE11 1111", "february", 2024, 2, 3),
-                        statement("DE22 2222", "earlier-january", 2024, 1, 2));
-            }
-        };
+        List<BankStatementDataObject> statements = List.of(
+                statement("DE22 2222", "later-january", 2024, 1, 20),
+                statement("DE11 1111", "february", 2024, 2, 3),
+                statement("DE22 2222", "earlier-january", 2024, 1, 2));
         ObjectMapper objectMapper = new ObjectMapper();
-        Backup backup = new Backup(bankStatementService, objectMapper);
+        Backup backup = backup(statements, List.of(), List.of(), List.of(), List.of(), objectMapper);
 
         Path januaryBackup = tempDirectory.resolve(
                 "backup/statements/DE222222/2024.01.json");
@@ -64,6 +66,119 @@ class BackupTest {
         assertFalse(januaryJson.contains("vorhandener Inhalt"));
     }
 
+    @Test
+    void writesDocumentsAndUeberweisungenPerMonthAndMasterData() throws Exception {
+        DocumentDataObject januaryDocument = document("januar.pdf", LocalDate.of(2024, 1, 5));
+        DocumentDataObject februaryDocument = document("februar.pdf", null);
+        februaryDocument.setFileModifyDate(Instant.parse("2024-02-08T10:15:30Z"));
+
+        UeberweisungDataObject januaryUeberweisung = ueberweisung(
+                "transfer-january", "Empfänger Januar", LocalDateTime.of(2024, 1, 12, 9, 30));
+        UeberweisungDataObject februaryUeberweisung = ueberweisung(
+                "transfer-february", "Empfänger Februar", LocalDateTime.of(2024, 2, 14, 11, 45));
+
+        BankContactDataObject contact = new BankContactDataObject();
+        contact.setName("Hausbank");
+        contact.setBic("TESTDEFFXXX");
+
+        BankAccountDataObject account = new BankAccountDataObject();
+        account.setName("Girokonto");
+        account.setIban("DE11 1111");
+
+        ObjectMapper objectMapper = new ObjectMapper();
+        Backup backup = backup(
+                List.of(),
+                List.of(februaryDocument, januaryDocument),
+                List.of(februaryUeberweisung, januaryUeberweisung),
+                List.of(contact),
+                List.of(account),
+                objectMapper);
+
+        backup.backup(tempDirectory);
+
+        Path documentsJanuary = tempDirectory.resolve("backup/documents/2024.01.json");
+        Path documentsFebruary = tempDirectory.resolve("backup/documents/2024.02.json");
+        Path ueberweisungenJanuary = tempDirectory.resolve("backup/ueberweisungen/2024.01.json");
+        Path ueberweisungenFebruary = tempDirectory.resolve("backup/ueberweisungen/2024.02.json");
+        assertTrue(Files.isRegularFile(documentsJanuary));
+        assertTrue(Files.isRegularFile(documentsFebruary));
+        assertTrue(Files.isRegularFile(ueberweisungenJanuary));
+        assertTrue(Files.isRegularFile(ueberweisungenFebruary));
+
+        DocumentDataObject[] januaryDocuments = objectMapper.readValue(
+                documentsJanuary.toFile(), DocumentDataObject[].class);
+        DocumentDataObject[] februaryDocuments = objectMapper.readValue(
+                documentsFebruary.toFile(), DocumentDataObject[].class);
+        assertEquals(List.of("januar.pdf"),
+                java.util.Arrays.stream(januaryDocuments).map(DocumentDataObject::getFileName).toList());
+        assertEquals(List.of("februar.pdf"),
+                java.util.Arrays.stream(februaryDocuments).map(DocumentDataObject::getFileName).toList());
+
+        UeberweisungDataObject[] januaryUeberweisungen = objectMapper.readValue(
+                ueberweisungenJanuary.toFile(), UeberweisungDataObject[].class);
+        UeberweisungDataObject[] februaryUeberweisungen = objectMapper.readValue(
+                ueberweisungenFebruary.toFile(), UeberweisungDataObject[].class);
+        assertEquals(List.of("Empfänger Januar"),
+                java.util.Arrays.stream(januaryUeberweisungen)
+                        .map(UeberweisungDataObject::getEmpfaenger)
+                        .toList());
+        assertEquals(List.of("Empfänger Februar"),
+                java.util.Arrays.stream(februaryUeberweisungen)
+                        .map(UeberweisungDataObject::getEmpfaenger)
+                        .toList());
+
+        BankContactDataObject[] contacts = objectMapper.readValue(
+                tempDirectory.resolve("backup/bank-contacts.json").toFile(),
+                BankContactDataObject[].class);
+        BankAccountDataObject[] accounts = objectMapper.readValue(
+                tempDirectory.resolve("backup/accounts.json").toFile(),
+                BankAccountDataObject[].class);
+        assertEquals(List.of("Hausbank"),
+                java.util.Arrays.stream(contacts).map(BankContactDataObject::getName).toList());
+        assertEquals(List.of("Girokonto"),
+                java.util.Arrays.stream(accounts).map(BankAccountDataObject::getName).toList());
+    }
+
+    private static Backup backup(List<BankStatementDataObject> statements,
+                                 List<DocumentDataObject> documents,
+                                 List<UeberweisungDataObject> ueberweisungen,
+                                 List<BankContactDataObject> contacts,
+                                 List<BankAccountDataObject> accounts,
+                                 ObjectMapper objectMapper) {
+        BankStatementService bankStatementService = new BankStatementService(null, null, null) {
+            @Override
+            public List<BankStatementDataObject> getAllStatements() {
+                return statements;
+            }
+        };
+        DocumentService documentService = new DocumentService(null, null) {
+            @Override
+            public List<DocumentDataObject> getAllDocuments() {
+                return documents;
+            }
+        };
+        UeberweisungService ueberweisungService = new UeberweisungService(null, null, null) {
+            @Override
+            public List<UeberweisungDataObject> findAll() {
+                return ueberweisungen;
+            }
+        };
+        BankContactService bankContactService = new BankContactService(null) {
+            @Override
+            public List<BankContactDataObject> getAllBankContacts() {
+                return contacts;
+            }
+        };
+        BankAccountService bankAccountService = new BankAccountService(null) {
+            @Override
+            public List<BankAccountDataObject> getAllBankAccounts() {
+                return accounts;
+            }
+        };
+        return new Backup(bankStatementService, documentService, ueberweisungService,
+                bankContactService, bankAccountService, objectMapper);
+    }
+
     private static BankStatementDataObject statement(
             String iban, String buchungsId, int year, int month, int day) {
         BankStatementDataObject statement = new BankStatementDataObject();
@@ -73,5 +188,23 @@ class BackupTest {
                 .atStartOfDay(ZoneId.systemDefault())
                 .toInstant()));
         return statement;
+    }
+
+    private static DocumentDataObject document(String fileName, LocalDate datum) {
+        DocumentDataObject document = new DocumentDataObject();
+        document.setFileName(fileName);
+        document.setDatum(datum);
+        return document;
+    }
+
+    private static UeberweisungDataObject ueberweisung(
+            String pk, String empfaenger, LocalDateTime created) {
+        UeberweisungDataObject ueberweisung = new UeberweisungDataObject();
+        ueberweisung.setPk(pk);
+        ueberweisung.setEmpfaenger(empfaenger);
+        Entity entity = new Entity();
+        entity.setDate(created);
+        ueberweisung.setEntity(entity);
+        return ueberweisung;
     }
 }
