@@ -7,6 +7,8 @@ import java.util.Date;
 
 public class BankStatementDataObject extends DataObject {
 
+    private String buchungsId = "";
+
     private String iban;
 
     private Date buchungsdatum = new Date();
@@ -19,6 +21,14 @@ public class BankStatementDataObject extends DataObject {
     private BigDecimal betrag = new BigDecimal(0);
     private String verwendungszweck = "";
     private BigDecimal saldo = new BigDecimal(0);
+
+    public String getBuchungsId() {
+        return buchungsId;
+    }
+
+    public void setBuchungsId(String buchungsId) {
+        this.buchungsId = buchungsId;
+    }
 
     public String getIban() {
         return iban;

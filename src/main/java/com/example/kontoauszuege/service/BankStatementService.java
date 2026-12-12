@@ -401,8 +401,9 @@ public class BankStatementService {
 
     
 
-    private BankStatementDataObject toDataObject(String iban, KontoBuchung buchung) {
+    BankStatementDataObject toDataObject(String iban, KontoBuchung buchung) {
         BankStatementDataObject statement = new BankStatementDataObject();
+        statement.setBuchungsId(defaultString(buchung.BuchungsId));
         statement.setIban(iban);
         statement.setBuchungsdatum(buchung.Buchungsdatum);
         statement.setWertstellungsdatum(buchung.Wertstellungsdatum);

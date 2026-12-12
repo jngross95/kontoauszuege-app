@@ -56,7 +56,8 @@ public class KontoauszuegeView extends VerticalLayout {
     private static final String WIDTH_150PX = "150px";
     private static final NumberFormat CURRENCY_FORMAT = NumberFormat.getCurrencyInstance(Locale.GERMANY);
 
-    public KontoauszuegeView(BankStatementService service, BankAccountService bankAccountService, BaseService baseService) {
+    public KontoauszuegeView(BankStatementService service, BankAccountService bankAccountService,
+                             BaseService baseService) {
         this.service = service;
         this.baseService = baseService;
         zeitraumFeld.setValue(aktiverZeitraum.formatYearRange());

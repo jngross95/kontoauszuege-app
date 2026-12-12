@@ -1,7 +1,12 @@
 package com.example.kontoauszuege.view;
 
+import com.example.kontoauszuege.service.Backup;
 import com.vaadin.flow.component.applayout.AppLayout;
+import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.html.H1;
+import com.vaadin.flow.component.icon.VaadinIcon;
+import com.vaadin.flow.component.notification.Notification;
+import com.vaadin.flow.component.notification.NotificationVariant;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.tabs.Tab;
@@ -18,9 +23,11 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver {
     private final Tab tabDokumente;
     private final Tab tabUeberweisungen;
     private final Tab tabStammdaten;
-    
+    private final transient Backup backup;
 
-    public MainLayout() {
+    public MainLayout(Backup backup) {
+        this.backup = backup;
+
         tabArchivieren = new Tab(new RouterLink("Archivieren", ArchivierenView.class));
         tabDokumente = new Tab(new RouterLink("Dokumente", DokumenteView.class));
         tabKontoauszuege = new Tab(new RouterLink("Kontoauszüge", KontoauszuegeView.class));
@@ -34,9 +41,24 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver {
                 .set("margin", "0")
                 .set("padding", "0 var(--lumo-space-m)");
 
-        HorizontalLayout navbar = new HorizontalLayout(title, tabs);
+        Button backupButton = new Button("Sichern", VaadinIcon.DOWNLOAD.create());
+        backupButton.addClickListener(e -> {
+            try {
+                backup.backup();
+                Notification.show("Kontoauszüge wurden gesichert.", 3000,
+                                Notification.Position.MIDDLE)
+                        .addThemeVariants(NotificationVariant.LUMO_SUCCESS);
+            } catch (Exception ex) {
+                Notification.show("Sichern fehlgeschlagen: " + ex.getMessage(), 5000,
+                                Notification.Position.MIDDLE)
+                        .addThemeVariants(NotificationVariant.LUMO_ERROR);
+            }
+        });
+
+        HorizontalLayout navbar = new HorizontalLayout(title, tabs, backupButton);
         navbar.setAlignItems(FlexComponent.Alignment.CENTER);
         navbar.setWidthFull();
+        navbar.expand(tabs);
 
         addToNavbar(navbar);
     }

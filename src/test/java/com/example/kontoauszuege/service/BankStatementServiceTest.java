@@ -4,6 +4,7 @@ import com.example.kontoauszuege.model.BankAccountDataObject;
 import com.example.kontoauszuege.model.BankStatementDataObject;
 import com.example.kontoauszuege.model.Entity;
 import com.example.kontoauszuege.model.StatementMonthRange;
+import com.example.kontoauszuege.service.BankAccess.KontoBuchung;
 import com.example.kontoauszuege.service.DataAccess.DataAccessService;
 import com.example.kontoauszuege.service.DataAccess.DataObject;
 import com.google.gson.JsonObject;
@@ -25,6 +26,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class BankStatementServiceTest {
+
+    @Test
+    void mapsBuchungsIdFromKontoBuchung() {
+        KontoBuchung buchung = new KontoBuchung();
+        buchung.BuchungsId = "2026-05-01-fallback-hash";
+
+        BankStatementDataObject statement = new BankStatementService(null, null, null)
+                .toDataObject("DE89370400440532013000", buchung);
+
+        assertEquals("2026-05-01-fallback-hash", statement.getBuchungsId());
+    }
 
     @Test
     void receiveStmtsSkipsAccountsThatAreOffline() throws Exception {

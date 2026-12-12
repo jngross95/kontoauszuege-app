@@ -1,6 +1,8 @@
 package com.example.kontoauszuege.repository;
 
+import com.example.kontoauszuege.model.BankStatementDataObject;
 import com.example.kontoauszuege.model.Entity;
+import com.example.kontoauszuege.service.DataAccess.DataAccessService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -13,6 +15,7 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE,
         classes = EntityRepositoryTest.TestConfig.class)
@@ -47,6 +50,18 @@ class EntityRepositoryTest {
         assertThat(reloaded.get().getType()).isEqualTo("KONTO");
         assertThat(reloaded.get().getData()).contains("\"iban\":\"DE12\"");
         assertThat(reloaded.get().getDate()).isInstanceOf(LocalDateTime.class);
+    }
+
+    @Test
+    void speichertBuchungsIdImJsonDerDatenbank() {
+        BankStatementDataObject statement = new BankStatementDataObject();
+        statement.setBuchungsId("2026-05-01-fallback-hash");
+
+        DataAccessService dataAccessService = new DataAccessService(repository, new ObjectMapper());
+        BankStatementDataObject saved = dataAccessService.insert(statement);
+
+        Entity reloaded = repository.findById(saved.getEntity().getId()).orElseThrow();
+        assertThat(reloaded.getData()).contains("\"buchungsId\":\"2026-05-01-fallback-hash\"");
     }
 }
 
