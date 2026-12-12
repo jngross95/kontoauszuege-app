@@ -63,14 +63,14 @@ Jede Datei enthält:
 
 1. Einen Titel `RentenInfo TanjaGross – <JAHR>`, ein Feld für den
    Berichtszeitraum und einen Hinweis auf die Datenquelle.
-2. Für jedes der vier Produkte eine eigene Tabelle mit Produktname und
+2. Direkt nach Titel und Berichtskopf die Zusammenfassung mit einer Zeile je
+   Versicherung und ihrem Jahresbeitrag. Die letzte Zeile der Zusammenfassung
+   enthält die Gesamtsumme aller Rentenbeiträge des Jahres.
+3. Erst nach der Zusammenfassung für jedes der vier Produkte eine eigene
+   Tabelle mit Produktname und
    Vertragsnummer als Überschrift. Die Datenspalten sind ausschließlich
    `Datum`, `Konto`, `Verwendungszweck` und `Betrag`. Die letzte Zeile enthält
    die Beiträge des Produkts im Jahr als Summe.
-3. Nach den vier Produkttabellen eine Zusammenfassung mit einer Zeile je
-   Versicherung und ihrem Jahresbeitrag.
-4. Als letzte Zeile der Zusammenfassung die Gesamtsumme aller
-   Rentenbeiträge des Jahres.
 
 Verwende echte Calc-Formeln:
 
@@ -87,7 +87,8 @@ Verwende echte Calc-Formeln:
   Keine Farben oder feinen Tonwertflächen verwenden, die im SW-Druck
   verschwinden.
 - Die vier Produkttabellen niemals nebeneinander setzen. Alle Tabellen strikt
-  untereinander anordnen, gefolgt von der Zusammenfassungstabelle.
+  untereinander anordnen. Die Zusammenfassungstabelle steht zuerst, danach
+  folgen die vier Produkttabellen.
 - Jede Produkttabelle über die volle druckbare Breite der A4-Hochformatseite
   ziehen. Die Spalten exakt als `Datum`, `Konto`, `Verwendungszweck` und
   `Betrag` anlegen.
@@ -118,6 +119,7 @@ Prüfe vor der Übergabe:
 
 - Für jedes angeforderte Jahr existiert eine gültige `.ods`-Datei.
 - Alle vier Versicherungstabellen und die Zusammenfassung sind vorhanden.
+- Die Zusammenfassung steht im Calc-Blatt vor allen Produkttabellen.
 - Jede Produktsumme entspricht den gelisteten Beiträgen.
 - Die Gesamtsumme entspricht der Summe der vier Jahresbeiträge.
 - Die LibreOffice-Darstellung ist A4-Hochformat und ohne abgeschnittene

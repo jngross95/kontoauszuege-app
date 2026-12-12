@@ -1,0 +1,4 @@
+interface:
+  display_name: "RentenInfo-Kontoauszüge"
+  short_description: "Markierte Kontoauszugsbelege je Rentenjahr"
+  default_prompt: "Verwende $create-tanja-renteninfo-bank-statements, um die markierten Kontoauszugsseiten zu Tanjas RentenInfos je Jahr zu erstellen."

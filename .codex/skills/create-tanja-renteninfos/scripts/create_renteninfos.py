@@ -101,7 +101,8 @@ def account_names() -> dict[str, str]:
 def clean_purpose(value: str) -> str:
     text = " ".join(line.strip() for line in value.splitlines() if line.strip())
     text = re.sub(r"\s+", " ", text)
-    return text.split("EREF:", 1)[0].strip()
+    text = text.split("EREF:", 1)[0].strip()
+    return re.sub(r"^(?:[A-Z0-9]{10,}\s+|[A-Z]\d{2}-\d{10,}\s+)", "", text)
 
 
 def fetch_year(year: int, accounts: dict[str, str]) -> dict[str, list[dict]]:
@@ -443,27 +444,7 @@ def write_year_document(
         sheet.Rows.getByIndex(2).Height = 200
 
         slot_count = max(12, *(len(values) for values in grouped.values()))
-        sum_rows = []
-        sum_addresses = []
-        current_row = 3
-        for index, product in enumerate(PRODUCTS):
-            if index == 2:
-                sheet.Rows.getByIndex(current_row).IsStartOfNewPage = True
-            sum_row, sum_address = write_product_table(
-                sheet,
-                current_row,
-                product,
-                grouped[product["name"]],
-                slot_count,
-                date_format,
-                currency_format,
-            )
-            sum_rows.append(sum_row)
-            sum_addresses.append(sum_address)
-            current_row = sum_row + 2
-            sheet.Rows.getByIndex(sum_row + 1).Height = 500
-
-        summary_start = current_row
+        summary_start = 3
         sheet.getCellRangeByPosition(0, summary_start, 3, summary_start).merge(True)
         summary_title = sheet.getCellByPosition(0, summary_start)
         summary_title.String = f"Zusammenfassung der Rentenbeiträge {year}"
@@ -495,6 +476,16 @@ def write_year_document(
             )
         sheet.Rows.getByIndex(header_row).Height = 600
 
+        summary_end_row = header_row + 5
+        product_start = summary_end_row + 3
+        product_starts = []
+        sum_addresses = []
+        for _ in PRODUCTS:
+            product_starts.append(product_start)
+            product_sum_row = product_start + 2 + slot_count
+            sum_addresses.append(f"D{product_sum_row + 1}")
+            product_start = product_sum_row + 2
+
         summary_rows = []
         for offset, (product, source_sum) in enumerate(
             zip(PRODUCTS, sum_addresses)
@@ -515,7 +506,7 @@ def write_year_document(
             sheet.Rows.getByIndex(row_index).Height = 600
             summary_rows.append(row_index + 1)
 
-        total_row = header_row + 5
+        total_row = summary_end_row
         total_label = sheet.getCellRangeByPosition(0, total_row, 2, total_row)
         total_label.merge(True)
         total_label_cell = sheet.getCellByPosition(0, total_row)
@@ -555,8 +546,31 @@ def write_year_document(
         set_alignment(note, "LEFT", wrap=False)
         sheet.Rows.getByIndex(note_row).Height = 350
 
+        sum_rows = []
+        for index, (product, start_row) in enumerate(
+            zip(PRODUCTS, product_starts)
+        ):
+            if index == 2:
+                sheet.Rows.getByIndex(start_row).IsStartOfNewPage = True
+            sum_row, _ = write_product_table(
+                sheet,
+                start_row,
+                product,
+                grouped[product["name"]],
+                slot_count,
+                date_format,
+                currency_format,
+            )
+            sum_rows.append(sum_row)
+            sheet.Rows.getByIndex(sum_row + 1).Height = 500
+
         set_page_style(document, sheet)
-        print_area = sheet.getCellRangeByPosition(0, 0, 3, note_row).RangeAddress
+        print_area = sheet.getCellRangeByPosition(
+            0,
+            0,
+            3,
+            max(note_row, sum_rows[-1]),
+        ).RangeAddress
         sheet.setPrintAreas((print_area,))
         document.calculateAll()
 
