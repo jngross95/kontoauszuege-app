@@ -1,9 +1,20 @@
 package com.example.kontoauszuege.model;
 
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.example.kontoauszuege.service.DataAccess.DataObject;
 
 import java.math.BigDecimal;
 
+@JsonPropertyOrder({
+        "status",
+        "senderIban",
+        "empfaenger",
+        "empfaengerIban",
+        "empfaengerBic",
+        "verwendungszweck",
+        "betrag",
+        "instantPayment"
+})
 public class UeberweisungDataObject extends DataObject {
 
     private UeberweisungStatus status = UeberweisungStatus.NEW;

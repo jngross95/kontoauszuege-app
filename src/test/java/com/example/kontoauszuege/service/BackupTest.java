@@ -64,6 +64,10 @@ class BackupTest {
         assertTrue(januaryJson.contains(newline + "  }," + newline + "  {"), januaryJson);
         assertTrue(januaryJson.endsWith(newline + "  }" + newline + "]" + newline), januaryJson);
         assertFalse(januaryJson.contains("vorhandener Inhalt"));
+        assertPropertyOrder(januaryJson,
+                "buchungsId", "iban", "buchungsdatum", "wertstellungsdatum",
+                "geschaeftsvorfall", "empfaenger", "empfaenger2", "empfaengerUI",
+                "empfaengerKontoNr", "empfaengerBLZ", "betrag", "verwendungszweck", "saldo");
     }
 
     @Test
@@ -105,6 +109,12 @@ class BackupTest {
         assertTrue(Files.isRegularFile(ueberweisungenJanuary));
         assertTrue(Files.isRegularFile(ueberweisungenFebruary));
 
+        assertPropertyOrder(Files.readString(documentsJanuary),
+                "fileName", "filePath", "state", "fileModifyDate", "datum");
+        assertPropertyOrder(Files.readString(ueberweisungenJanuary),
+                "status", "senderIban", "empfaenger", "empfaengerIban", "empfaengerBic",
+                "verwendungszweck", "betrag", "instantPayment");
+
         DocumentDataObject[] januaryDocuments = objectMapper.readValue(
                 documentsJanuary.toFile(), DocumentDataObject[].class);
         DocumentDataObject[] februaryDocuments = objectMapper.readValue(
@@ -133,10 +143,25 @@ class BackupTest {
         BankAccountDataObject[] accounts = objectMapper.readValue(
                 tempDirectory.resolve("backup/accounts.json").toFile(),
                 BankAccountDataObject[].class);
+        assertPropertyOrder(Files.readString(tempDirectory.resolve("backup/bank-contacts.json")),
+                "name", "bic", "user", "bankPin");
+        assertPropertyOrder(Files.readString(tempDirectory.resolve("backup/accounts.json")),
+                "name", "bic", "iban", "orderIndex", "isOnline");
         assertEquals(List.of("Hausbank"),
                 java.util.Arrays.stream(contacts).map(BankContactDataObject::getName).toList());
         assertEquals(List.of("Girokonto"),
                 java.util.Arrays.stream(accounts).map(BankAccountDataObject::getName).toList());
+    }
+
+    private static void assertPropertyOrder(String json, String... propertyNames) {
+        int previousPosition = -1;
+        for (String propertyName : propertyNames) {
+            int position = json.indexOf("\"" + propertyName + "\"");
+            assertTrue(position >= 0, "Attribut fehlt im JSON: " + propertyName);
+            assertTrue(position > previousPosition,
+                    "Attribut steht an falscher Position: " + propertyName);
+            previousPosition = position;
+        }
     }
 
     private static Backup backup(List<BankStatementDataObject> statements,

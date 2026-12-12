@@ -1,5 +1,6 @@
 package com.example.kontoauszuege.model;
 
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.example.kontoauszuege.service.DataAccess.DataObject;
 
 import java.time.Instant;
@@ -7,6 +8,16 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
 
+@JsonPropertyOrder({
+        "fileName",
+        "filePath",
+        "state",
+        "attributes",
+        "fileModifyDate",
+        "archivDateiname",
+        "archivOrdner",
+        "datum"
+})
 public class DocumentDataObject extends DataObject {
 
     private String fileName;

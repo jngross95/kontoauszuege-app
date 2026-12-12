@@ -1,10 +1,26 @@
 package com.example.kontoauszuege.model;
 
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.example.kontoauszuege.service.DataAccess.DataObject;
 
 import java.math.BigDecimal;
 import java.util.Date;
 
+@JsonPropertyOrder({
+        "buchungsId",
+        "iban",
+        "buchungsdatum",
+        "wertstellungsdatum",
+        "geschaeftsvorfall",
+        "empfaenger",
+        "empfaenger2",
+        "empfaengerUI",
+        "empfaengerKontoNr",
+        "empfaengerBLZ",
+        "verwendungszweck",
+        "betrag",
+        "saldo"
+})
 public class BankStatementDataObject extends DataObject {
 
     private String buchungsId = "";

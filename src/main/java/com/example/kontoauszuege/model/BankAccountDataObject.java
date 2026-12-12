@@ -1,7 +1,15 @@
 package com.example.kontoauszuege.model;
 
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.example.kontoauszuege.service.DataAccess.DataObject;
 
+@JsonPropertyOrder({
+        "name",
+        "bic",
+        "iban",
+        "orderIndex",
+        "isOnline"
+})
 public class BankAccountDataObject extends DataObject {
 
     private String name;
