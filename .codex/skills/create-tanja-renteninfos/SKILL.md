@@ -1,6 +1,6 @@
 ---
 name: create-tanja-renteninfos
-description: Erstellt für TanjaGross je gewünschtem Jahr einen druckfertigen RentenInfo-Bericht im A4-Querformat mit Beiträgen, Einzel- und Gesamtsummen. Verwenden, wenn jährliche Rentenübersichten für TanjaGross als LibreOffice-Calc-Dateien erstellt werden sollen.
+description: Erstellt für TanjaGross je gewünschtem Jahr einen druckfertigen RentenInfo-Bericht im A4-Hochformat mit Beiträgen, Einzel- und Gesamtsummen. Verwenden, wenn jährliche Rentenübersichten für TanjaGross als LibreOffice-Calc-Dateien erstellt werden sollen.
 ---
 
 # RentenInfos für TanjaGross erstellen
@@ -44,13 +44,29 @@ Jahr:
 RentenInfo_TanjaGross_<JAHR>.ods
 ```
 
+Verwende vorzugsweise den mitgelieferten Generator
+[scripts/create_renteninfos.py](scripts/create_renteninfos.py); führe ihn aus
+dem Skill-Verzeichnis aus:
+
+```bash
+python3 scripts/create_renteninfos.py --years 2022 2023 \
+  --output-dir RentenInfos_TanjaGross
+```
+
+Das Skript fragt die Kontoauszug-API ab, erzeugt die Calc-Dateien, verwendet
+echte Summenformeln und prüft Produkt- sowie Gesamtsummen. Es benötigt Zugriff
+auf die lokale API und LibreOffice. Wenn sich die Vertragsdaten im
+Tanja-Skill ändern, aktualisiere die `PRODUCTS`-Konstante im Skript vor der
+Verwendung.
+
 Jede Datei enthält:
 
 1. Einen Titel `RentenInfo TanjaGross – <JAHR>`, ein Feld für den
    Berichtszeitraum und einen Hinweis auf die Datenquelle.
-2. Für jedes der vier Produkte eine eigene Tabelle mit Produktname,
-   Vertragsnummer, Datum, gezahltem Beitrag und Bankreferenz. Die letzte Zeile
-   enthält die Beiträge des Produkts im Jahr als Summe.
+2. Für jedes der vier Produkte eine eigene Tabelle mit Produktname und
+   Vertragsnummer als Überschrift. Die Datenspalten sind ausschließlich
+   `Datum`, `Konto`, `Verwendungszweck` und `Betrag`. Die letzte Zeile enthält
+   die Beiträge des Produkts im Jahr als Summe.
 3. Nach den vier Produkttabellen eine Zusammenfassung mit einer Zeile je
    Versicherung und ihrem Jahresbeitrag.
 4. Als letzte Zeile der Zusammenfassung die Gesamtsumme aller
@@ -65,16 +81,34 @@ Verwende echte Calc-Formeln:
 
 ## Drucklayout
 
-- Seitenformat A4 und Querformat.
-- Schwarze Schrift, weiße oder helle graue Flächen und gut sichtbare Linien;
-  keine Darstellung, die bei einem Schwarzweiß-Laserdrucker verschwindet.
-- Die vier Produkttabellen kompakt anordnen, gefolgt von der
-  Zusammenfassungstabelle.
+- Seitenformat A4 und Hochformat.
+- Ausschließlich für Schwarzweiß-Laserdrucker optimieren: schwarze Schrift,
+  weiße oder helle graue Flächen und gut sichtbare schwarze oder graue Linien.
+  Keine Farben oder feinen Tonwertflächen verwenden, die im SW-Druck
+  verschwinden.
+- Die vier Produkttabellen niemals nebeneinander setzen. Alle Tabellen strikt
+  untereinander anordnen, gefolgt von der Zusammenfassungstabelle.
+- Jede Produkttabelle über die volle druckbare Breite der A4-Hochformatseite
+  ziehen. Die Spalten exakt als `Datum`, `Konto`, `Verwendungszweck` und
+  `Betrag` anlegen.
+- Den `Verwendungszweck` möglichst einzeilig und lesbar halten. Technische
+  Anhänge wie `EREF`, `MREF`, `CRED`, `IBAN` und `BIC` dürfen entfallen, sofern
+  der fachliche Beitragstext erhalten bleibt.
+- Keine Spalte und keine eigene Zeile für die Anzahl der Buchungen ausweisen.
+  Die Buchungsanzahl ist für diese Auswertung nicht relevant.
+- In der Zusammenfassung Versicherung und Vertragsnummer gemeinsam darstellen;
+  die Jahresbeiträge stehen rechts in einer eigenen Betragsspalte.
+- Das Buchungsdatum aus den API-Zeitstempeln nach `Europe/Berlin` umrechnen.
+- Das Erstellungsdatum im Fußhinweis aus dem aktuellen Datum erzeugen, nicht
+  fest in das Dokument schreiben.
 - Tabellenüberschriften fett, Produktnamen größer und Summenzeilen deutlich
   hervorgehoben.
-- In der Regel eine Seite pro Jahr. Bei mehr als zwölf Buchungen in einem
-  Produkt darf der Bericht auf weitere A4-Querseiten umbrechen, ohne die
-  Schrift unter 8 Punkt zu verkleinern.
+- Die Tabellen- und Datenzeilen mit 10 pt Schriftgröße setzen. Titel,
+  Produktnamen sowie Summenzeilen dürfen größer sein.
+- Die vier Vollbreiten-Tabellen dürfen sich über mehrere A4-Hochformatseiten
+  erstrecken. Seitenumbrüche so setzen, dass eine Versicherungstabelle nicht
+  getrennt wird; zwei vollständige Versicherungstabellen pro Hochformatseite sind ein
+  bewährtes Layout. Die Schrift nicht unter 8 Punkt verkleinern.
 - Druckbereich so setzen, dass keine leeren Calc-Arbeitsflächen mitgedruckt
   werden.
 
@@ -86,7 +120,7 @@ Prüfe vor der Übergabe:
 - Alle vier Versicherungstabellen und die Zusammenfassung sind vorhanden.
 - Jede Produktsumme entspricht den gelisteten Beiträgen.
 - Die Gesamtsumme entspricht der Summe der vier Jahresbeiträge.
-- Die LibreOffice-Darstellung ist A4-Querformat und ohne abgeschnittene
+- Die LibreOffice-Darstellung ist A4-Hochformat und ohne abgeschnittene
   Tabellen oder Summenzeilen.
 
 Melde anschließend die erstellten Dateien, die berücksichtigten Jahre und die
