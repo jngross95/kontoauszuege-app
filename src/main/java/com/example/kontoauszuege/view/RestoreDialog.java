@@ -5,8 +5,11 @@ import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.checkbox.Checkbox;
 import com.vaadin.flow.component.dialog.Dialog;
+import com.vaadin.flow.component.notification.Notification;
+import com.vaadin.flow.component.notification.NotificationVariant;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 
+import java.io.IOException;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -38,8 +41,17 @@ class RestoreDialog extends Dialog {
                     auswahl.add(category);
                 }
             });
-            backup.restaurieren(auswahl);
-            close();
+            try {
+                backup.restaurieren(auswahl);
+                close();
+                Notification.show("Ausgewählte Daten wurden restauriert.", 3000,
+                                Notification.Position.MIDDLE)
+                        .addThemeVariants(NotificationVariant.LUMO_SUCCESS);
+            } catch (IOException | RuntimeException ex) {
+                Notification.show("Restaurieren fehlgeschlagen: " + ex.getMessage(), 6000,
+                                Notification.Position.MIDDLE)
+                        .addThemeVariants(NotificationVariant.LUMO_ERROR);
+            }
         });
         okButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
 

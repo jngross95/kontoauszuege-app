@@ -6,6 +6,8 @@ import com.example.kontoauszuege.model.BankStatementDataObject;
 import com.example.kontoauszuege.model.DocumentDataObject;
 import com.example.kontoauszuege.model.Entity;
 import com.example.kontoauszuege.model.UeberweisungDataObject;
+import com.example.kontoauszuege.service.DataAccess.DataAccessService;
+import com.example.kontoauszuege.service.DataAccess.DataObject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.ObjectMapper;
@@ -16,7 +18,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.EnumSet;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -154,6 +158,97 @@ class BackupTest {
                 java.util.Arrays.stream(accounts).map(BankAccountDataObject::getName).toList());
     }
 
+    @Test
+    void restauriertAusgewaehlteDatenOhneKontoauszuege() throws Exception {
+        Path backupDirectory = tempDirectory.resolve(".jbanking/backup");
+        Path documentsDirectory = backupDirectory.resolve("documents");
+        Path ueberweisungenDirectory = backupDirectory.resolve("ueberweisungen");
+        Files.createDirectories(documentsDirectory);
+        Files.createDirectories(ueberweisungenDirectory);
+
+        Files.writeString(documentsDirectory.resolve("2024.01.json"), """
+                [{
+                  "fileName": "dokument.pdf",
+                  "filePath": "archiv",
+                  "state": "ARCHIVED",
+                  "datum": "2024-01-05"
+                }]
+                """);
+        Files.writeString(ueberweisungenDirectory.resolve("2024.01.json"), """
+                [{
+                  "status": "NEW",
+                  "senderIban": "DE11111111111111111111",
+                  "empfaenger": "Empfänger",
+                  "empfaengerIban": "DE22222222222222222222",
+                  "empfaengerBic": "TESTDEFFXXX",
+                  "verwendungszweck": "Restore-Test",
+                  "betrag": 12.34,
+                  "instantPayment": true
+                }]
+                """);
+        Files.writeString(backupDirectory.resolve("bank-contacts.json"), """
+                [{
+                  "name": "Hausbank",
+                  "bic": "TESTDEFFXXX",
+                  "user": "kunde",
+                  "bankPin": "1234"
+                }]
+                """);
+        Files.writeString(backupDirectory.resolve("accounts.json"), """
+                [{
+                  "name": "Girokonto",
+                  "bic": "TESTDEFFXXX",
+                  "iban": "DE11111111111111111111",
+                  "orderIndex": 1,
+                  "isOnline": true
+                }]
+                """);
+
+        List<DataObject> inserted = new ArrayList<>();
+        List<DataObject> deleted = new ArrayList<>();
+        ObjectMapper objectMapper = new ObjectMapper();
+        DataAccessService dataAccessService = new DataAccessService(null, objectMapper) {
+            @Override
+            public <T extends DataObject> List<T> getAll(Class<T> type) {
+                DataObject existing = null;
+                if (type == DocumentDataObject.class) {
+                    existing = new DocumentDataObject();
+                } else if (type == UeberweisungDataObject.class) {
+                    existing = new UeberweisungDataObject();
+                } else if (type == BankContactDataObject.class) {
+                    existing = new BankContactDataObject();
+                } else if (type == BankAccountDataObject.class) {
+                    existing = new BankAccountDataObject();
+                }
+                return existing == null ? List.of() : List.of(type.cast(existing));
+            }
+
+            @Override
+            public <T extends DataObject> T insert(T obj) {
+                inserted.add(obj);
+                return obj;
+            }
+
+            @Override
+            public void delete(DataObject obj) {
+                deleted.add(obj);
+            }
+        };
+        Backup backup = new Backup(
+                null, null, null, null, null, dataAccessService, objectMapper);
+
+        backup.restaurieren(
+                EnumSet.allOf(Backup.RestoreCategory.class),
+                tempDirectory.resolve(".jbanking"));
+
+        assertEquals(4, inserted.size());
+        assertEquals(4, deleted.size());
+        assertTrue(inserted.stream().anyMatch(DocumentDataObject.class::isInstance));
+        assertTrue(inserted.stream().anyMatch(UeberweisungDataObject.class::isInstance));
+        assertTrue(inserted.stream().anyMatch(BankContactDataObject.class::isInstance));
+        assertTrue(inserted.stream().anyMatch(BankAccountDataObject.class::isInstance));
+    }
+
     private static void assertPropertyOrder(String json, String... propertyNames) {
         int previousPosition = -1;
         for (String propertyName : propertyNames) {
@@ -202,7 +297,7 @@ class BackupTest {
             }
         };
         return new Backup(bankStatementService, documentService, ueberweisungService,
-                bankContactService, bankAccountService, objectMapper);
+                bankContactService, bankAccountService, null, objectMapper);
     }
 
     private static BankStatementDataObject statement(

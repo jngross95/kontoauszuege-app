@@ -5,7 +5,10 @@ import com.example.kontoauszuege.model.BankContactDataObject;
 import com.example.kontoauszuege.model.BankStatementDataObject;
 import com.example.kontoauszuege.model.DocumentDataObject;
 import com.example.kontoauszuege.model.UeberweisungDataObject;
+import com.example.kontoauszuege.service.DataAccess.DataAccessService;
+import com.example.kontoauszuege.service.DataAccess.DataObject;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.util.DefaultIndenter;
 import tools.jackson.core.util.DefaultPrettyPrinter;
 import tools.jackson.databind.ObjectMapper;
@@ -27,12 +30,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 
 @Service
 public class Backup {
 
     public enum RestoreCategory {
-        KONTOAUSZUEGE("Kontoauszüge"),
         DOKUMENTE("Dokumente"),
         UEBERWEISUNGEN("Überweisungen"),
         BANKKONTAKTE("Bankkontakte"),
@@ -54,6 +57,8 @@ public class Backup {
     private final UeberweisungService ueberweisungService;
     private final BankContactService bankContactService;
     private final BankAccountService bankAccountService;
+    private final DataAccessService dataAccessService;
+    private final ObjectMapper objectMapper;
     private final ObjectWriter jsonWriter;
 
     public Backup(BankStatementService bankStatementService,
@@ -61,12 +66,15 @@ public class Backup {
                   UeberweisungService ueberweisungService,
                   BankContactService bankContactService,
                   BankAccountService bankAccountService,
+                  DataAccessService dataAccessService,
                   ObjectMapper objectMapper) {
         this.bankStatementService = bankStatementService;
         this.documentService = documentService;
         this.ueberweisungService = ueberweisungService;
         this.bankContactService = bankContactService;
         this.bankAccountService = bankAccountService;
+        this.dataAccessService = dataAccessService;
+        this.objectMapper = objectMapper;
         DefaultPrettyPrinter prettyPrinter = new DefaultPrettyPrinter();
         prettyPrinter.indentArraysWith(DefaultIndenter.SYSTEM_LINEFEED_INSTANCE);
         this.jsonWriter = objectMapper.writer().with(prettyPrinter);
@@ -76,8 +84,34 @@ public class Backup {
         backup(Path.of(System.getProperty("user.home"), ".jbanking"));
     }
 
-    public void restaurieren(Set<RestoreCategory> auswahl) {
-        // Wird in einem späteren Schritt implementiert.
+    @Transactional
+    public void restaurieren(Set<RestoreCategory> auswahl) throws IOException {
+        restaurieren(auswahl, Path.of(System.getProperty("user.home"), ".jbanking"));
+    }
+
+    @Transactional
+    void restaurieren(Set<RestoreCategory> auswahl, Path jbankingDirectory) throws IOException {
+        if (auswahl == null || auswahl.isEmpty()) {
+            return;
+        }
+
+        Path backupDirectory = jbankingDirectory.resolve("backup");
+        if (!Files.isDirectory(backupDirectory)) {
+            throw new IOException("Backup-Verzeichnis nicht gefunden: " + backupDirectory);
+        }
+
+        if (auswahl.contains(RestoreCategory.DOKUMENTE)) {
+            restoreDocuments(backupDirectory.resolve("documents"));
+        }
+        if (auswahl.contains(RestoreCategory.UEBERWEISUNGEN)) {
+            restoreUeberweisungen(backupDirectory.resolve("ueberweisungen"));
+        }
+        if (auswahl.contains(RestoreCategory.BANKKONTAKTE)) {
+            restoreBankContacts(backupDirectory.resolve("bank-contacts.json"));
+        }
+        if (auswahl.contains(RestoreCategory.BANKKONTEN)) {
+            restoreBankAccounts(backupDirectory.resolve("accounts.json"));
+        }
     }
 
     void backup(Path jbankingDirectory) throws IOException {
@@ -204,6 +238,76 @@ public class Backup {
             return null;
         }
         return ueberweisung.getEntity().getDate();
+    }
+
+    private void restoreDocuments(Path documentsDirectory) throws IOException {
+        if (!Files.isDirectory(documentsDirectory)) {
+            return;
+        }
+        replaceAll(DocumentDataObject.class,
+                readJsonFiles(documentsDirectory, DocumentDataObject[].class));
+    }
+
+    private void restoreUeberweisungen(Path ueberweisungenDirectory) throws IOException {
+        if (!Files.isDirectory(ueberweisungenDirectory)) {
+            return;
+        }
+        replaceAll(UeberweisungDataObject.class,
+                readJsonFiles(ueberweisungenDirectory, UeberweisungDataObject[].class));
+    }
+
+    private void restoreBankContacts(Path contactsFile) throws IOException {
+        if (!Files.isRegularFile(contactsFile)) {
+            return;
+        }
+        replaceAll(BankContactDataObject.class,
+                List.of(readJson(contactsFile, BankContactDataObject[].class)));
+    }
+
+    private void restoreBankAccounts(Path accountsFile) throws IOException {
+        if (!Files.isRegularFile(accountsFile)) {
+            return;
+        }
+        replaceAll(BankAccountDataObject.class,
+                List.of(readJson(accountsFile, BankAccountDataObject[].class)));
+    }
+
+    private <T> List<T> readJsonFiles(
+            Path directory, Class<T[]> arrayType) throws IOException {
+        List<Path> files;
+        try (Stream<Path> stream = Files.list(directory)) {
+            files = stream
+                    .filter(Files::isRegularFile)
+                    .filter(path -> path.getFileName().toString()
+                            .toLowerCase(Locale.ROOT).endsWith(".json"))
+                    .sorted()
+                    .toList();
+        }
+
+        List<T> values = new ArrayList<>();
+        for (Path file : files) {
+            for (T restored : readJson(file, arrayType)) {
+                values.add(restored);
+            }
+        }
+        return values;
+    }
+
+    private <T> T[] readJson(Path file, Class<T[]> arrayType) throws IOException {
+        try {
+            return objectMapper.readValue(file.toFile(), arrayType);
+        } catch (RuntimeException ex) {
+            throw new IOException("Fehler beim Lesen der Sicherung: " + file, ex);
+        }
+    }
+
+    private <T extends DataObject> void replaceAll(Class<T> type, List<T> restored) {
+        for (T existing : dataAccessService.getAll(type)) {
+            dataAccessService.delete(existing);
+        }
+        for (T value : restored) {
+            dataAccessService.insert(value);
+        }
     }
 
     private String monthFileName(YearMonth yearMonth) {

@@ -18,7 +18,7 @@ class RestoreDialogTest {
     @Test
     void restaurierenUsesSelectedCategories() {
         AtomicReference<Set<Backup.RestoreCategory>> restoredSelection = new AtomicReference<>();
-        Backup backup = new Backup(null, null, null, null, null, new ObjectMapper()) {
+        Backup backup = new Backup(null, null, null, null, null, null, new ObjectMapper()) {
             @Override
             public void restaurieren(Set<RestoreCategory> auswahl) {
                 restoredSelection.set(auswahl);
@@ -31,11 +31,11 @@ class RestoreDialogTest {
             RestoreDialog dialog = new RestoreDialog(backup);
             dialog.open();
 
-            findComponent(dialog, Checkbox.class, "Kontoauszüge").setValue(true);
-            findComponent(dialog, Checkbox.class, "Dokumente").setValue(false);
+            findComponent(dialog, Checkbox.class, "Dokumente").setValue(true);
+            findComponent(dialog, Checkbox.class, "Überweisungen").setValue(false);
             dialog.getOkButton().click();
 
-            assertEquals(Set.of(Backup.RestoreCategory.KONTOAUSZUEGE),
+            assertEquals(Set.of(Backup.RestoreCategory.DOKUMENTE),
                     restoredSelection.get());
         } finally {
             UI.setCurrent(null);
