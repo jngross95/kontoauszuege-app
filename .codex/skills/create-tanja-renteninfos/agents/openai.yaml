@@ -1,0 +1,4 @@
+interface:
+  display_name: "RentenInfos für TanjaGross"
+  short_description: "Jährliche Calc-Rentenübersichten für TanjaGross erstellen"
+  default_prompt: "Nutze $create-tanja-renteninfos, um für die gewünschten Jahre die RentenInfos für TanjaGross als Calc-Dateien zu erstellen."
