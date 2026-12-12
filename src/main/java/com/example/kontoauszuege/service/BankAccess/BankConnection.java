@@ -368,7 +368,7 @@ public class BankConnection implements AutoCloseable {
                 }
 
                 if(buchung.other.name2 != null) {
-                    kb.Empfaenger2 = buchung.other.name2;
+                    kb.EmpfaengerUltm = buchung.other.name2;
                 }
 
                 if(buchung.other.bic != null) {
