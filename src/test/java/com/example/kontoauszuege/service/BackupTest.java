@@ -66,7 +66,7 @@ class BackupTest {
         assertFalse(januaryJson.contains("vorhandener Inhalt"));
         assertPropertyOrder(januaryJson,
                 "buchungsId", "iban", "buchungsdatum", "wertstellungsdatum",
-                "geschaeftsvorfall", "empfaenger", "empfaenger2",
+                "geschaeftsvorfall", "empfaenger", "empfaengerUltm",
                 "empfaengerKontoNr", "empfaengerBLZ", "verwendungszweck", "betrag", "saldo");
         assertFalse(januaryJson.contains("\"empfaengerUI\""));
     }
