@@ -29,7 +29,7 @@ public class Entity {
     private Long id;
 
     /** Fachlicher Schlüssel - eindeutig, nicht null, Default ist eine GUID. */
-    @Column(name = "pk", nullable = false, unique = true, length = 255)
+    @Column(name = "pk", nullable = false, unique = true, length = 1024)
     private String pk = UUID.randomUUID().toString();
 
     /** Zeitstempel mit Datum und Uhrzeit bis Millisekunden. */

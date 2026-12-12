@@ -420,7 +420,7 @@ public class BankConnection implements AutoCloseable {
         return buildFallbackBuchungsId(buchung.bdate, buchung.usage, empfaengerIban);
     }
 
-    static String buildFallbackBuchungsId(Date bookingDate, List<String> usage, String empfaengerIban) {
+    public static String buildFallbackBuchungsId(Date bookingDate, List<String> usage, String empfaengerIban) {
         String date = bookingDate == null
                 ? ""
                 : bookingDate.toInstant()

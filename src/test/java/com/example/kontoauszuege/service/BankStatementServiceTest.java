@@ -19,7 +19,9 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,6 +38,17 @@ class BankStatementServiceTest {
                 .toDataObject("DE89370400440532013000", buchung);
 
         assertEquals("2026-05-01-fallback-hash", statement.getBuchungsId());
+    }
+
+    @Test
+    void buildsStatementPkFromNormalizedIbanAndBuchungsId() {
+        BankStatementDataObject statement = new BankStatementDataObject();
+        statement.setIban("de89 3704 0044 0532 0130 00");
+        statement.setBuchungsId("  customer-ref-123  ");
+
+        String pk = new BankStatementService(null, null, null).buildStatementPk(statement);
+
+        assertEquals("DE89370400440532013000|customer-ref-123", pk);
     }
 
     @Test
@@ -168,6 +181,7 @@ class BankStatementServiceTest {
                     "CdtDbtInd": "CRDT",
                     "BookgTxt": "Start",
                     "RmtInf": "Start",
+                    "BankRef": "BANK-REF-START",
                     "RmtdNm": "Jürgen Gross",
                     "RmtdAcctIBAN": "DE57762500000009005273",
                     "RmtdAcctBIC": "BYLADEM1SFU"
@@ -205,9 +219,13 @@ class BankStatementServiceTest {
 
         BankStatementDataObject existing = statement(1, LocalDate.of(2019, 6, 18));
         existing.setIban("DE78763500001061365707");
+        existing.setBuchungsId("BANK-REF-START");
+        existing.setEmpfaengerKontoNr("DE57762500000009005273");
         existing.setVerwendungszweck("Start");
         List<BankStatementDataObject> insertedStatements = new ArrayList<>();
         List<BankAccountDataObject> createdAccounts = new ArrayList<>();
+        Set<String> existingPks = new HashSet<>(
+                Set.of("DE78763500001061365707|BANK-REF-START"));
 
         DataAccessService dataAccessService = new DataAccessService(null, null) {
             @Override
@@ -221,9 +239,15 @@ class BankStatementServiceTest {
             }
 
             @Override
+            public boolean existsByPk(String pk) {
+                return existingPks.contains(pk);
+            }
+
+            @Override
             public <T extends DataObject> T insert(T obj) {
                 if (obj instanceof BankStatementDataObject statement) {
                     insertedStatements.add(statement);
+                    existingPks.add(statement.getPk());
                 }
                 return obj;
             }
@@ -260,6 +284,13 @@ class BankStatementServiceTest {
                 .filter(statement -> "Miete Dezember".equals(statement.getVerwendungszweck()))
                 .findFirst()
                 .orElseThrow();
+        BankStatementDataObject importedWithoutBankRef = insertedStatements.stream()
+                .filter(statement -> "Vorher".equals(statement.getVerwendungszweck()))
+                .findFirst()
+                .orElseThrow();
+        assertFalse(importedWithoutBankRef.getBuchungsId().isBlank());
+        assertEquals("DE78763500001061365707|" + importedWithoutBankRef.getBuchungsId(),
+                importedWithoutBankRef.getPk());
         assertEquals("DE78763500001061365707", imported.getIban());
         assertEquals(LocalDate.of(2019, 6, 18), imported.getBuchungsdatum().toInstant()
                 .atZone(ZoneId.systemDefault()).toLocalDate());

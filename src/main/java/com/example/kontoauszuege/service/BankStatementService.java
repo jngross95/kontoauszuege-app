@@ -44,11 +44,11 @@ public class BankStatementService {
     private final DataAccessService dataAccessService;
     private final BankAccountService bankAccountService;
     private final BankContactService bankContactService;
-    private final Set<String> existingImportStatementKeys = new HashSet<>();
     private final Set<String> knownAccountIbans = new HashSet<>();
     private final Map<String, LocalDate> oldestImportBookingDates = new HashMap<>();
     private String currentImportAccountName;
     private static final String DATE_FORMAT = "dd.MM.yyyy";
+    private static final String PK_SEPARATOR = "|";
 
     public BankStatementService(DataAccessService dataAccessService,
                                 BankAccountService bankAccountService,
@@ -127,8 +127,21 @@ public class BankStatementService {
         return liste;
     }
 
-    public BankStatementDataObject addStatement(BankStatementDataObject statement) {
-        return dataAccessService.insert(statement);
+    /**
+     * Speichert eine Buchung nur, wenn ihr fachlicher Schlüssel noch nicht existiert.
+     *
+     * @return {@code true}, wenn die Buchung neu gespeichert wurde
+     */
+    public boolean insertStatementIfAbsent(BankStatementDataObject statement) {
+        String pk = buildStatementPk(statement);
+        if (dataAccessService.existsByPk(pk)) {
+            log.info("Buchung bereits vorhanden und wird übersprungen: {}", pk);
+            return false;
+        }
+
+        statement.setPk(pk);
+        dataAccessService.insert(statement);
+        return true;
     }
 
     public synchronized void Import() {
@@ -183,11 +196,7 @@ public class BankStatementService {
     public void ImportStmt(JsonObject stmt) {
         try {
             BankStatementDataObject statement = createStatement(stmt);
-            String statementKey = buildImportStatementKey(statement);
-            if (existingImportStatementKeys.contains(statementKey)) {
-                log.info("Buchung bereits vorhanden und wird übersprungen: {}", statementKey);
-                return;
-            }
+            String statementKey = buildStatementPk(statement);
 
             LocalDate oldestBookingDate = oldestImportBookingDates.get(normalize(statement.getIban()));
             LocalDate bookingDate = toLocalDate(statement.getBuchungsdatum());
@@ -198,20 +207,17 @@ public class BankStatementService {
             }
 
             ensureAccountExists(statement.getIban(), getString(stmt, "OwnrAcctBIC"));
-            addStatement(statement);
-            existingImportStatementKeys.add(statementKey);
-            log.info("Buchung importiert: {}", statementKey);
+            if (insertStatementIfAbsent(statement)) {
+                log.info("Buchung importiert: {}", statementKey);
+            }
         } catch (RuntimeException ex) {
             log.error("Fehler beim Import einer Buchung: {}", stmt, ex);
         }
     }
 
     private void prepareImport() {
-        existingImportStatementKeys.clear();
         oldestImportBookingDates.clear();
         for (BankStatementDataObject statement : getAllStatements()) {
-            existingImportStatementKeys.add(buildImportStatementKey(statement));
-
             String iban = normalize(statement.getIban());
             LocalDate bookingDate = toLocalDate(statement.getBuchungsdatum());
             if (!iban.isBlank() && bookingDate != null) {
@@ -251,6 +257,7 @@ public class BankStatementService {
         statement.setEmpfaengerBLZ(getString(stmt, "RmtdAcctBIC"));
         statement.setBetrag(parseImportAmount(stmt));
         statement.setVerwendungszweck(getString(stmt, "RmtInf"));
+        ensureBuchungsId(statement);
         return statement;
     }
 
@@ -304,9 +311,25 @@ public class BankStatementService {
         return element == null || element.isJsonNull() ? "" : element.getAsString();
     }
 
-    private String buildImportStatementKey(BankStatementDataObject statement) {
-        return normalize(statement.getIban()) + "|" + toLocalDate(statement.getBuchungsdatum()) + "|"
-                + defaultString(statement.getVerwendungszweck()).trim();
+    String buildStatementPk(BankStatementDataObject statement) {
+        String iban = normalize(statement.getIban());
+        if (iban.isBlank()) {
+            throw new IllegalArgumentException("IBAN fehlt für Kontoauszug");
+        }
+
+        ensureBuchungsId(statement);
+        return iban + PK_SEPARATOR + defaultString(statement.getBuchungsId()).trim();
+    }
+
+    private void ensureBuchungsId(BankStatementDataObject statement) {
+        if (!defaultString(statement.getBuchungsId()).isBlank()) {
+            return;
+        }
+
+        statement.setBuchungsId(BankConnection.buildFallbackBuchungsId(
+                statement.getBuchungsdatum(),
+                List.of(defaultString(statement.getVerwendungszweck())),
+                defaultString(statement.getEmpfaengerKontoNr())));
     }
 
     private LocalDate toLocalDate(Date date) {
@@ -333,11 +356,6 @@ public class BankStatementService {
         }
 
         List<BankContactDataObject> kontakte = bankContactService.getAllBankContacts();
-
-        HashMap<String, BankStatementDataObject> vorhandeneKeys = new HashMap<String, BankStatementDataObject>();
-        for (BankStatementDataObject statement : bestehendeStatements) {
-            vorhandeneKeys.put(buildStatementKey(statement), statement);
-        }
 
         Map<String, BankContactDataObject> kontaktNachBic = new HashMap<>();
         for (BankContactDataObject kontakt : kontakte) {
@@ -389,12 +407,7 @@ public class BankStatementService {
                     List<KontoBuchung> buchungen = connection.UmsaetzeAbholen(iban, startDate);
                     for (KontoBuchung buchung : buchungen) {
                         BankStatementDataObject statement = toDataObject(iban, buchung);
-                        String key = buildStatementKey(statement);
-                        if (vorhandeneKeys.containsKey(key)) {
-                            continue;
-                        }
-
-                        dataAccessService.insert(statement);
+                        insertStatementIfAbsent(statement);
                     }
                 }
             }
@@ -521,36 +534,11 @@ public class BankStatementService {
         return outFile;
     }
 
-    private String buildStatementKey(BankStatementDataObject statement) {
-        return String.join("|",
-                normalize(statement.getIban()),
-                String.valueOf(timeMillis(statement.getBuchungsdatum())),
-                String.valueOf(timeMillis(statement.getWertstellungsdatum())),
-                normalize(statement.getGeschaeftsvorfall()),
-                normalize(statement.getEmpfaenger()),
-                normalize(statement.getEmpfaengerKontoNr()),
-                normalize(statement.getEmpfaengerBLZ()),
-                normalize(statement.getVerwendungszweck()),
-                normalizeBigDecimal(statement.getBetrag()),
-                normalizeBigDecimal(statement.getSaldo()));
-    }
-
-    private long timeMillis(Date date) {
-        return date == null ? 0L : date.getTime();
-    }
-
     private String normalize(String value) {
         if (value == null) {
             return "";
         }
         return value.trim().replace(" ", "").toUpperCase(Locale.ROOT);
-    }
-
-    private String normalizeBigDecimal(BigDecimal value) {
-        if (value == null) {
-            return "0";
-        }
-        return value.stripTrailingZeros().toPlainString();
     }
 
     private String defaultString(String value) {

@@ -16,6 +16,9 @@ public interface EntityRepository extends JpaRepository<Entity, Long> {
     /** Findet einen Eintrag anhand des fachlichen Schlüssels (pk). */
     Optional<Entity> findByPk(String pk);
 
+    /** Prüft, ob ein Eintrag mit dem fachlichen Schlüssel bereits existiert. */
+    boolean existsByPk(String pk);
+
     /** Findet alle Einträge eines bestimmten Typs. */
     List<Entity> findByType(String type);
 }

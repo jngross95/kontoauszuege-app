@@ -32,16 +32,19 @@ public class DataAccessService {
     }
 
     /**
-     * Legt ein neues Fachobjekt an. Es wird stets ein neuer Datensatz erzeugt;
-     * ein eventuell vorhandener {@code pk} am Objekt wird ignoriert (das Entity
-     * vergibt eine neue GUID). Die erzeugten Werte ({@code id}, {@code pk}) werden
-     * in das übergebene Objekt zurückgeschrieben.
+     * Legt ein neues Fachobjekt an. Ist am Objekt bereits ein {@code pk} gesetzt,
+     * wird dieser fachliche Schlüssel übernommen; andernfalls vergibt das Entity
+     * eine neue GUID. Die erzeugten Werte ({@code id}, {@code pk}) werden in das
+     * übergebene Objekt zurückgeschrieben.
      *
      * @return dasselbe (nun mit id/pk befüllte) Objekt
      */
     @Transactional
     public <T extends DataObject> T insert(T obj) {
         Entity entity = new Entity();
+        if (obj.getPk() != null && !obj.getPk().isBlank()) {
+            entity.setPk(obj.getPk());
+        }
         entity.setType(obj.getClass().getName());
         entity.setData(toJson(obj));
 
@@ -50,6 +53,14 @@ public class DataAccessService {
         obj.setPk(saved.getPk());
         obj.setEntity(saved);
         return obj;
+    }
+
+    /**
+     * Prüft ohne Deserialisierung, ob der fachliche Schlüssel bereits existiert.
+     */
+    @Transactional(readOnly = true)
+    public boolean existsByPk(String pk) {
+        return pk != null && !pk.isBlank() && repository.existsByPk(pk);
     }
 
     /**

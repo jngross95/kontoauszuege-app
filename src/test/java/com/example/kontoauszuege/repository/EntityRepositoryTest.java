@@ -2,6 +2,7 @@ package com.example.kontoauszuege.repository;
 
 import com.example.kontoauszuege.model.BankStatementDataObject;
 import com.example.kontoauszuege.model.Entity;
+import com.example.kontoauszuege.service.BankStatementService;
 import com.example.kontoauszuege.service.DataAccess.DataAccessService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,13 +56,20 @@ class EntityRepositoryTest {
     @Test
     void speichertBuchungsIdImJsonDerDatenbank() {
         BankStatementDataObject statement = new BankStatementDataObject();
+        statement.setIban("de89 3704 0044 0532 0130 00");
         statement.setBuchungsId("2026-05-01-fallback-hash");
         statement.setEmpfaenger("Empfänger");
 
         DataAccessService dataAccessService = new DataAccessService(repository, new ObjectMapper());
-        BankStatementDataObject saved = dataAccessService.insert(statement);
+        BankStatementService bankStatementService =
+                new BankStatementService(dataAccessService, null, null);
+        assertThat(bankStatementService.insertStatementIfAbsent(statement)).isTrue();
+        assertThat(bankStatementService.insertStatementIfAbsent(statement)).isFalse();
 
-        Entity reloaded = repository.findById(saved.getEntity().getId()).orElseThrow();
+        Entity reloaded = repository.findById(statement.getEntity().getId()).orElseThrow();
+        assertThat(statement.getPk()).isEqualTo(
+                "DE89370400440532013000|2026-05-01-fallback-hash");
+        assertThat(reloaded.getPk()).isEqualTo(statement.getPk());
         assertThat(reloaded.getData()).contains("\"buchungsId\":\"2026-05-01-fallback-hash\"");
         assertThat(reloaded.getData()).contains("\"empfaenger\":\"Empfänger\"");
         assertThat(reloaded.getData()).doesNotContain("\"empfaengerUI\"");
