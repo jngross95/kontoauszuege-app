@@ -25,10 +25,29 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 @Service
 public class Backup {
+
+    public enum RestoreCategory {
+        KONTOAUSZUEGE("Kontoauszüge"),
+        DOKUMENTE("Dokumente"),
+        UEBERWEISUNGEN("Überweisungen"),
+        BANKKONTAKTE("Bankkontakte"),
+        BANKKONTEN("Bankkonten");
+
+        private final String label;
+
+        RestoreCategory(String label) {
+            this.label = label;
+        }
+
+        public String getLabel() {
+            return label;
+        }
+    }
 
     private final BankStatementService bankStatementService;
     private final DocumentService documentService;
@@ -55,6 +74,10 @@ public class Backup {
 
     public void backup() throws IOException {
         backup(Path.of(System.getProperty("user.home"), ".jbanking"));
+    }
+
+    public void restaurieren(Set<RestoreCategory> auswahl) {
+        // Wird in einem späteren Schritt implementiert.
     }
 
     void backup(Path jbankingDirectory) throws IOException {

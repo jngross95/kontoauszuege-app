@@ -55,7 +55,10 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver {
             }
         });
 
-        HorizontalLayout navbar = new HorizontalLayout(title, tabs, backupButton);
+        Button restoreButton = new Button("Restaurieren", VaadinIcon.UPLOAD.create());
+        restoreButton.addClickListener(e -> new RestoreDialog(backup).open());
+
+        HorizontalLayout navbar = new HorizontalLayout(title, tabs, backupButton, restoreButton);
         navbar.setAlignItems(FlexComponent.Alignment.CENTER);
         navbar.setWidthFull();
         navbar.expand(tabs);
