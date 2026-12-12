@@ -241,10 +241,12 @@ public class BankStatementService {
 
         BankStatementDataObject statement = new BankStatementDataObject();
         statement.setIban(iban);
+        statement.setBuchungsId(getString(stmt, "BankRef"));
         statement.setBuchungsdatum(parseImportDate(bookingDate, "BookgDt"));
         statement.setWertstellungsdatum(parseImportDate(valueDate, "ValDt"));
         statement.setGeschaeftsvorfall(businessType);
         statement.setEmpfaenger(getString(stmt, "RmtdNm"));
+        statement.setEmpfaengerUltm(getString(stmt, "RmtdUltmtNm"));
         statement.setEmpfaengerKontoNr(getString(stmt, "RmtdAcctIBAN"));
         statement.setEmpfaengerBLZ(getString(stmt, "RmtdAcctBIC"));
         statement.setBetrag(parseImportAmount(stmt));

@@ -181,7 +181,9 @@ class BankStatementServiceTest {
                     "CdtDbtInd": "DBIT",
                     "BookgTxt": "Miete",
                     "RmtInf": "Miete Dezember",
+                    "BankRef": "BANK-REF-123",
                     "RmtdNm": "Vermieter",
+                    "RmtdUltmtNm": "Vermieter GmbH",
                     "RmtdAcctIBAN": "DE11111111111111111111",
                     "RmtdAcctBIC": "TESTDEFFXXX"
                   },
@@ -264,7 +266,9 @@ class BankStatementServiceTest {
         assertEquals(LocalDate.of(2019, 6, 19), imported.getWertstellungsdatum().toInstant()
                 .atZone(ZoneId.systemDefault()).toLocalDate());
         assertEquals("Miete", imported.getGeschaeftsvorfall());
+        assertEquals("BANK-REF-123", imported.getBuchungsId());
         assertEquals("Vermieter", imported.getEmpfaenger());
+        assertEquals("Vermieter GmbH", imported.getEmpfaengerUltm());
         assertEquals("DE11111111111111111111", imported.getEmpfaengerKontoNr());
         assertEquals("TESTDEFFXXX", imported.getEmpfaengerBLZ());
         assertEquals(0, new BigDecimal("-100.00").compareTo(imported.getBetrag()));
