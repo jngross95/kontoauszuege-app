@@ -1,5 +1,6 @@
 package com.example.kontoauszuege.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.example.kontoauszuege.service.DataAccess.DataObject;
 
@@ -14,7 +15,6 @@ import java.util.Date;
         "geschaeftsvorfall",
         "empfaenger",
         "empfaenger2",
-        "empfaengerUI",
         "empfaengerKontoNr",
         "empfaengerBLZ",
         "verwendungszweck",
@@ -94,6 +94,7 @@ public class BankStatementDataObject extends DataObject {
         this.empfaenger2 = empfaenger2;
     }
 
+    @JsonIgnore
     public String getEmpfaengerUI() {
          var ret = getEmpfaenger2();
          if (ret == null || ret.isEmpty()) {

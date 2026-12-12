@@ -56,12 +56,15 @@ class EntityRepositoryTest {
     void speichertBuchungsIdImJsonDerDatenbank() {
         BankStatementDataObject statement = new BankStatementDataObject();
         statement.setBuchungsId("2026-05-01-fallback-hash");
+        statement.setEmpfaenger("Empfänger");
 
         DataAccessService dataAccessService = new DataAccessService(repository, new ObjectMapper());
         BankStatementDataObject saved = dataAccessService.insert(statement);
 
         Entity reloaded = repository.findById(saved.getEntity().getId()).orElseThrow();
         assertThat(reloaded.getData()).contains("\"buchungsId\":\"2026-05-01-fallback-hash\"");
+        assertThat(reloaded.getData()).contains("\"empfaenger\":\"Empfänger\"");
+        assertThat(reloaded.getData()).doesNotContain("\"empfaengerUI\"");
     }
 }
 
