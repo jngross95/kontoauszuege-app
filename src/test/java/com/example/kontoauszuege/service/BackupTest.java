@@ -21,7 +21,11 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -156,6 +160,82 @@ class BackupTest {
                 java.util.Arrays.stream(contacts).map(BankContactDataObject::getName).toList());
         assertEquals(List.of("Girokonto"),
                 java.util.Arrays.stream(accounts).map(BankAccountDataObject::getName).toList());
+    }
+
+    @Test
+    void restauriertKontoauszuegePerPkUndAktualisiertNurAenderungen() throws Exception {
+        Path statementsDirectory = tempDirectory.resolve(
+                ".jbanking/backup/statements/DE57762500000009005273");
+        Files.createDirectories(statementsDirectory);
+
+        BankStatementDataObject newStatement =
+                statement("DE57762500000009005273", "new-booking", 2024, 1, 3);
+        BankStatementDataObject unchanged =
+                statement("DE57762500000009005273", "unchanged-booking", 2024, 1, 4);
+        BankStatementDataObject changedBackup =
+                statement("DE57762500000009005273", "changed-booking", 2024, 1, 5);
+        changedBackup.setEmpfaenger("Neuer Empfänger");
+
+        BankStatementDataObject unchangedExisting =
+                statement("DE57762500000009005273", "unchanged-booking", 2024, 1, 4);
+        BankStatementDataObject changedExisting =
+                statement("DE57762500000009005273", "changed-booking", 2024, 1, 5);
+        changedExisting.setEmpfaenger("Alter Empfänger");
+
+        ObjectMapper objectMapper = new ObjectMapper();
+        Files.writeString(statementsDirectory.resolve("2024.01.json"),
+                objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(
+                        List.of(newStatement, unchanged, changedBackup)));
+
+        BankStatementService keyService = new BankStatementService(null, null, null);
+        Map<String, BankStatementDataObject> existingByPk = new HashMap<>();
+        for (BankStatementDataObject existing : List.of(unchangedExisting, changedExisting)) {
+            String pk = keyService.buildStatementPk(existing);
+            existing.setPk(pk);
+            Entity entity = new Entity();
+            entity.setPk(pk);
+            existing.setEntity(entity);
+            existingByPk.put(pk, existing);
+        }
+
+        List<BankStatementDataObject> inserted = new ArrayList<>();
+        List<BankStatementDataObject> updated = new ArrayList<>();
+        DataAccessService dataAccessService = new DataAccessService(null, objectMapper) {
+            @Override
+            public <T extends DataObject> Optional<T> findByPk(String pk, Class<T> type) {
+                return Optional.ofNullable(type.cast(existingByPk.get(pk)));
+            }
+
+            @Override
+            public <T extends DataObject> T insert(T obj) {
+                if (obj instanceof BankStatementDataObject statement) {
+                    inserted.add(statement);
+                }
+                return obj;
+            }
+
+            @Override
+            public <T extends DataObject> T update(T obj) {
+                if (obj instanceof BankStatementDataObject statement) {
+                    updated.add(statement);
+                }
+                return obj;
+            }
+        };
+        Backup backup = new Backup(
+                keyService, null, null, null, null, dataAccessService, objectMapper);
+
+        backup.restaurieren(
+                Set.of(Backup.RestoreCategory.KONTOAUSZUEGE),
+                tempDirectory.resolve(".jbanking"));
+
+        assertEquals(List.of("new-booking"),
+                inserted.stream().map(BankStatementDataObject::getBuchungsId).toList());
+        assertEquals(List.of("changed-booking"),
+                updated.stream().map(BankStatementDataObject::getBuchungsId).toList());
+        BankStatementDataObject changed = updated.getFirst();
+        assertEquals("Neuer Empfänger", changed.getEmpfaenger());
+        assertEquals(existingByPk.get(changed.getPk()).getEntity(), changed.getEntity());
     }
 
     @Test
@@ -305,9 +385,11 @@ class BackupTest {
         BankStatementDataObject statement = new BankStatementDataObject();
         statement.setIban(iban);
         statement.setBuchungsId(buchungsId);
-        statement.setBuchungsdatum(Date.from(LocalDate.of(year, month, day)
+        Date bookingDate = Date.from(LocalDate.of(year, month, day)
                 .atStartOfDay(ZoneId.systemDefault())
-                .toInstant()));
+                .toInstant());
+        statement.setBuchungsdatum(bookingDate);
+        statement.setWertstellungsdatum(bookingDate);
         return statement;
     }
 

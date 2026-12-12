@@ -7,6 +7,8 @@ import com.example.kontoauszuege.model.DocumentDataObject;
 import com.example.kontoauszuege.model.UeberweisungDataObject;
 import com.example.kontoauszuege.service.DataAccess.DataAccessService;
 import com.example.kontoauszuege.service.DataAccess.DataObject;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.util.DefaultIndenter;
@@ -15,6 +17,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectWriter;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,6 +31,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
@@ -35,7 +39,10 @@ import java.util.stream.Stream;
 @Service
 public class Backup {
 
+    private static final Logger log = LoggerFactory.getLogger(Backup.class);
+
     public enum RestoreCategory {
+        KONTOAUSZUEGE("Kontoauszüge"),
         DOKUMENTE("Dokumente"),
         UEBERWEISUNGEN("Überweisungen"),
         BANKKONTAKTE("Bankkontakte"),
@@ -100,6 +107,9 @@ public class Backup {
             throw new IOException("Backup-Verzeichnis nicht gefunden: " + backupDirectory);
         }
 
+        if (auswahl.contains(RestoreCategory.KONTOAUSZUEGE)) {
+            restoreStatements(backupDirectory.resolve("statements"));
+        }
         if (auswahl.contains(RestoreCategory.DOKUMENTE)) {
             restoreDocuments(backupDirectory.resolve("documents"));
         }
@@ -248,6 +258,64 @@ public class Backup {
                 readJsonFiles(documentsDirectory, DocumentDataObject[].class));
     }
 
+    private void restoreStatements(Path statementsDirectory) throws IOException {
+        if (!Files.isDirectory(statementsDirectory)) {
+            return;
+        }
+
+        for (BankStatementDataObject restored : readJsonFiles(
+                statementsDirectory, BankStatementDataObject[].class)) {
+            String pk = bankStatementService.buildStatementPk(restored);
+            restored.setPk(pk);
+
+            dataAccessService.findByPk(pk, BankStatementDataObject.class)
+                    .ifPresentOrElse(existing -> {
+                        if (statementChanged(existing, restored)) {
+                            restored.setEntity(existing.getEntity());
+                            dataAccessService.update(restored);
+                            log.info("Kontoauszug aktualisiert: pk={}", pk);
+                        }
+                    }, () -> {
+                        dataAccessService.insert(restored);
+                        log.info("Kontoauszug hinzugefügt: pk={}", pk);
+                    });
+        }
+    }
+
+    private boolean statementChanged(
+            BankStatementDataObject existing, BankStatementDataObject restored) {
+        return !Objects.equals(existing.getBuchungsId(), restored.getBuchungsId())
+                || !Objects.equals(normalizeIban(existing.getIban()), normalizeIban(restored.getIban()))
+                || !sameDate(existing.getBuchungsdatum(), restored.getBuchungsdatum())
+                || !sameDate(existing.getWertstellungsdatum(), restored.getWertstellungsdatum())
+                || !sameString(existing.getGeschaeftsvorfall(), restored.getGeschaeftsvorfall())
+                || !sameString(existing.getEmpfaenger(), restored.getEmpfaenger())
+                || !sameString(existing.getEmpfaengerUltm(), restored.getEmpfaengerUltm())
+                || !sameString(existing.getEmpfaengerKontoNr(), restored.getEmpfaengerKontoNr())
+                || !sameString(existing.getEmpfaengerBLZ(), restored.getEmpfaengerBLZ())
+                || !sameString(existing.getVerwendungszweck(), restored.getVerwendungszweck())
+                || !sameDecimal(existing.getBetrag(), restored.getBetrag())
+                || !sameDecimal(existing.getSaldo(), restored.getSaldo());
+    }
+
+    private boolean sameDate(java.util.Date existing, java.util.Date restored) {
+        if (existing == null || restored == null) {
+            return existing == restored;
+        }
+        return existing.getTime() == restored.getTime();
+    }
+
+    private boolean sameString(String existing, String restored) {
+        return Objects.equals(defaultString(existing), defaultString(restored));
+    }
+
+    private boolean sameDecimal(BigDecimal existing, BigDecimal restored) {
+        if (existing == null || restored == null) {
+            return existing == restored;
+        }
+        return existing.compareTo(restored) == 0;
+    }
+
     private void restoreUeberweisungen(Path ueberweisungenDirectory) throws IOException {
         if (!Files.isDirectory(ueberweisungenDirectory)) {
             return;
@@ -275,7 +343,7 @@ public class Backup {
     private <T> List<T> readJsonFiles(
             Path directory, Class<T[]> arrayType) throws IOException {
         List<Path> files;
-        try (Stream<Path> stream = Files.list(directory)) {
+        try (Stream<Path> stream = Files.walk(directory)) {
             files = stream
                     .filter(Files::isRegularFile)
                     .filter(path -> path.getFileName().toString()
@@ -331,5 +399,9 @@ public class Backup {
             return "";
         }
         return iban.trim().replace(" ", "").toUpperCase(Locale.ROOT);
+    }
+
+    private String defaultString(String value) {
+        return Objects.toString(value, "");
     }
 }

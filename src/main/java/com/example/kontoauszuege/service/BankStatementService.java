@@ -141,6 +141,7 @@ public class BankStatementService {
 
         statement.setPk(pk);
         dataAccessService.insert(statement);
+        log.info("Kontoauszug hinzugefügt: pk={}", pk);
         return true;
     }
 
@@ -207,9 +208,7 @@ public class BankStatementService {
             }
 
             ensureAccountExists(statement.getIban(), getString(stmt, "OwnrAcctBIC"));
-            if (insertStatementIfAbsent(statement)) {
-                log.info("Buchung importiert: {}", statementKey);
-            }
+            insertStatementIfAbsent(statement);
         } catch (RuntimeException ex) {
             log.error("Fehler beim Import einer Buchung: {}", stmt, ex);
         }

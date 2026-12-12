@@ -41,3 +41,13 @@ flatpak info --show-location com.example.kontoauszuege
 
 python3 -m http.server 8080 --directory repo/
 flatpak remote-add --user --no-gpg-verify local-app http://localhost:8080
+
+
+
+ERstelle ein Skill im lokalen Projekt, der folgendes Wissen aufnimmt:
+
+Tanja hat folgende Rentenversicherungen:
+1.) Generali-Rürup 6.3903238.64,  In Kontoauszügen mit "6.3903238.64" suchen nach Beiträgen
+2.) Generali-RentePur 4.1803793.41  In Kontoauszügen mit "4.1803793.41" suchen nach Beiträgen
+3.) Riester LV-0001-0512-3252,   In Kontoauszügen mit 0512-3252 suchen nach Beiträgen
+4.) Ergo LV482093877,  in Kontoauszügen mit 482093877 suchen nach Beiträgen

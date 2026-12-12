@@ -11,6 +11,7 @@ import org.springframework.util.Assert;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Generischer Persistenz-Dienst für Fachobjekte, die von {@link DataObject} ableiten.
@@ -61,6 +62,24 @@ public class DataAccessService {
     @Transactional(readOnly = true)
     public boolean existsByPk(String pk) {
         return pk != null && !pk.isBlank() && repository.existsByPk(pk);
+    }
+
+    /**
+     * Lädt ein Fachobjekt anhand seines fachlichen Schlüssels.
+     */
+    @Transactional(readOnly = true)
+    public <T extends DataObject> Optional<T> findByPk(String pk, Class<T> type) {
+        if (pk == null || pk.isBlank()) {
+            return Optional.empty();
+        }
+        return repository.findByPk(pk)
+                .map(entity -> {
+                    if (!type.getName().equals(entity.getType())) {
+                        throw new IllegalStateException(
+                                "pk " + pk + " gehört nicht zum Typ " + type.getName());
+                    }
+                    return fromEntity(entity, type);
+                });
     }
 
     /**

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Rentenversicherungen Tanja"
+  short_description: "Beiträge zu Tanjas vier Rentenversicherungen finden"
+  default_prompt: "Nutze $find-tanja-pension-contributions, um Tanjas Rentenversicherungsbeiträge in den Kontoauszügen zu finden."
