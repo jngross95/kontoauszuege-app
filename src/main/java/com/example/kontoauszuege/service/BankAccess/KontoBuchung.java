@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.Date;
 
 public class KontoBuchung {
+    public String BuchungsId="";
     public Date Buchungsdatum=new Date();
     public Date Wertstellungsdatum=new Date();
     public String Geschaeftsvorfall ="";

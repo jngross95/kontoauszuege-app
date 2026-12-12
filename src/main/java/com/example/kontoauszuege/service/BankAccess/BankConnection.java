@@ -14,6 +14,11 @@ import org.springframework.util.Assert;
 
 import java.io.File;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.format.DateTimeFormatter;
+import java.util.HexFormat;
 // SimpleDateFormat removed (unused)
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -348,6 +353,7 @@ public class BankConnection implements AutoCloseable {
             kblist[i] = kb;
             i++;
 
+            kb.BuchungsId = buildBuchungsId(buchung);
             kb.Betrag = buchung.value.getBigDecimalValue();
 
             //EUR!!
@@ -403,6 +409,37 @@ public class BankConnection implements AutoCloseable {
         System.out.println("------------- Kontoauszüge holen erfolgreich  --------------- ");
 
         return Arrays.stream(kblist).toList();
+    }
+
+    static String buildBuchungsId(GVRKUms.UmsLine buchung) {
+        String customerRef = buchung.customerref;
+        if (customerRef != null && !customerRef.isBlank()) {
+            return customerRef.trim();
+        }
+        String empfaengerIban = buchung.other == null ? null : buchung.other.iban;
+        return buildFallbackBuchungsId(buchung.bdate, buchung.usage, empfaengerIban);
+    }
+
+    static String buildFallbackBuchungsId(Date bookingDate, List<String> usage, String empfaengerIban) {
+        String date = bookingDate == null
+                ? ""
+                : bookingDate.toInstant()
+                        .atZone(ZoneId.systemDefault())
+                        .toLocalDate()
+                        .format(DateTimeFormatter.ISO_LOCAL_DATE);
+        String usageText = usage == null
+                ? ""
+                : String.join("\n", usage.stream().map(Objects::toString).toList());
+        String ibanText = empfaengerIban == null ? "" : empfaengerIban;
+        String hashInput = ibanText + "\n" + usageText;
+
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256")
+                    .digest(hashInput.getBytes(StandardCharsets.UTF_8));
+            return date + "-" + HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 ist nicht verfügbar", ex);
+        }
     }
 
     /**
@@ -462,6 +499,7 @@ public class BankConnection implements AutoCloseable {
                                             BigDecimal betrag, BigDecimal saldo) {
         var kb = new KontoBuchung();
         Date d = toDate(datum);
+        kb.BuchungsId = buildFallbackBuchungsId(d, List.of(verwendungszweck), empfaengerKontoNr);
         kb.Buchungsdatum = d;
         kb.Wertstellungsdatum = d;
         kb.Empfaenger = empfaenger;
