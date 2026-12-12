@@ -1,0 +1,4 @@
+interface:
+  display_name: "Rententinfo"
+  short_description: "Rentenübersicht und Kontoauszugsbelege kombiniert"
+  default_prompt: "Verwende $rententinfo, um für Tanja die RentenInfo-ODS und das kombinierte Kontoauszugs-PDF zu erstellen."
